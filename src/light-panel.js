@@ -11,7 +11,7 @@ const ROWS = [
   { k: 'bg', label: '背景色', color: true },
 ];
 
-export function createLightPanel({ container = document.body, getState, setState, reset, onToggle } = {}) {
+export function createLightPanel({ container = document.body, anchorEl = null, getState, setState, reset, onToggle } = {}) {
   const el = document.createElement('div');
   el.className = 'light-panel';
   el.hidden = true;
@@ -21,19 +21,36 @@ export function createLightPanel({ container = document.body, getState, setState
       <div class="light-row"><label>${r.label}</label>
         <input data-k="${r.k}" ${r.color ? 'type="color"' : `type="range" min="${r.min}" max="${r.max}" step="${r.step}"`}>
         <span class="light-val" data-v="${r.k}"></span></div>`).join('')}
-    <div class="light-actions"><button class="light-btn" data-act="reset">重置</button></div>`;
+    <div class="light-actions"><button class="light-btn" data-act="reset">重置预设</button></div>`;
   container.append(el);
+
+  const refs = ROWS.map((r) => ({
+    ...r,
+    input: el.querySelector(`input[data-k="${r.k}"]`),
+    val: el.querySelector(`[data-v="${r.k}"]`),
+  }));
+
+  const position = () => {
+    if (!anchorEl || el.hidden) return;
+    const top = anchorEl.offsetTop + anchorEl.offsetHeight + 8;
+    el.style.top = top + 'px';
+    el.style.maxHeight = `calc(100% - ${top + 12}px)`;
+  };
+
+  if (anchorEl && typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(position).observe(anchorEl);
+  }
 
   const sync = () => {
     const s = getState();
-    for (const r of ROWS) {
-      el.querySelector(`input[data-k="${r.k}"]`).value = s[r.k];
-      el.querySelector(`[data-v="${r.k}"]`).textContent = r.color ? s[r.k] : Math.round(s[r.k] * 100) / 100 + (r.unit ?? '');
+    for (const r of refs) {
+      r.input.value = s[r.k];
+      r.val.textContent = r.color ? s[r.k] : Math.round(s[r.k] * 100) / 100 + (r.unit ?? '');
     }
   };
   const setOpen = (open) => {
     el.hidden = !open;
-    if (open) sync();
+    if (open) { sync(); position(); }
     onToggle?.(open);
   };
   el.addEventListener('input', (e) => {

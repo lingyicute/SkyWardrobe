@@ -47,6 +47,7 @@ export function createViewer(canvas, container, { onFps } = {}) {
   });
   controls.target.set(...TARGET_HOME);
   controls.update();
+  controls.saveState();
 
   // 假阴影：一张预烘焙的径向渐变，贴在地面上
   const shadowTex = (() => {
@@ -125,17 +126,19 @@ export function createViewer(canvas, container, { onFps } = {}) {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
 
-    const animating = tick(dt);
-    if (animating) { dirty = true; keepGoing = true; }
+    const animState = tick(dt);
+    const animating = !!animState;
+    if (animating) keepGoing = true;
+    if (animState === 2 || animState === true) dirty = true;
     controls.update(dt);
     const spinning = controls.autoRotate;
 
     const lively = animatedMaterials.size > 0 && (spinning || now - lastActive < IDLE_ANIM_LINGER);
     if (lively) {
       keepGoing = true;
+      fxTime += Math.min(dt, 0.05);
       if (now - lastFx >= 33) { // 布料/星光 30fps 就够了
         lastFx = now;
-        fxTime = now / 1000;
         for (const m of animatedMaterials) m.uniforms.uTime.value = fxTime;
         dirty = true;
       }
@@ -149,7 +152,7 @@ export function createViewer(canvas, container, { onFps } = {}) {
 
     // 全速渲染时统计帧率；持续低于 ~36fps 就降档
     if (spinning || animating) {
-      slowFrames = dt > 0.028 ? slowFrames + 1 : Math.max(0, slowFrames - 2);
+      slowFrames = dt > 0.045 ? slowFrames + 1 : Math.max(0, slowFrames - 2);
       if (slowFrames > 60 && tier < TIERS.length - 1) { tier++; slowFrames = 0; applyQuality(); }
     } else slowFrames = 0;
 
@@ -179,11 +182,17 @@ export function createViewer(canvas, container, { onFps } = {}) {
   }
 
   controls.addEventListener('change', invalidate);
-  new ResizeObserver(resize).observe(container);
-  document.addEventListener('visibilitychange', () => {
+  const ro = new ResizeObserver(resize);
+  ro.observe(container);
+  const onVis = () => {
     if (document.hidden) { cancelAnimationFrame(raf); raf = 0; asleep = true; }
     else invalidate();
-  });
+  };
+  document.addEventListener('visibilitychange', onVis);
+  const onCtxLost = (e) => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; asleep = true; };
+  const onCtxRestored = () => { applyQuality(); invalidate(); };
+  canvas.addEventListener('webglcontextlost', onCtxLost);
+  canvas.addEventListener('webglcontextrestored', onCtxRestored);
   applyQuality();
 
   // 光照
@@ -208,10 +217,24 @@ export function createViewer(canvas, container, { onFps } = {}) {
     setGlow(on) { if (on !== wantGlow) { wantGlow = on; invalidate(); } },
     setSpin(on) { controls.autoRotate = on; invalidate(); },
     resetCamera() {
-      camera.position.set(...CAMERA_HOME);
-      controls.target.set(...TARGET_HOME);
-      controls.update();
+      const damp = controls.enableDamping;
+      controls.enableDamping = false;
+      controls.reset();
+      controls.enableDamping = damp;
       invalidate();
+    },
+    dispose() {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      document.removeEventListener('visibilitychange', onVis);
+      canvas.removeEventListener('webglcontextlost', onCtxLost);
+      canvas.removeEventListener('webglcontextrestored', onCtxRestored);
+      controls.dispose();
+      bloom?.dispose();
+      shadow.geometry.dispose();
+      shadow.material.dispose();
+      shadowTex.dispose();
+      renderer.dispose();
     },
     resize,
     get quality() { return tier; },

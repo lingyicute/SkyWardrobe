@@ -49,7 +49,10 @@ export async function exportOBJ(character) {
     const [r, g, bl] = mat.color;
     mtlLines.push(`newmtl mat_${i}`, 'Ka 0.05 0.05 0.05', `Kd ${num(r)} ${num(g)} ${num(bl)}`, 'Ks 0 0 0', 'illum 2');
     if (mat.transparent) mtlLines.push(`d ${num(mat.opacity)}`);
-    if (texFile) mtlLines.push(`map_Kd ${texFile}`);
+    if (texFile) {
+      mtlLines.push(`map_Kd ${texFile}`);
+      if (mat.transparent || mat.alphaTest > 0) mtlLines.push(`map_d ${texFile}`);
+    }
     mtlLines.push('');
     i++;
   }

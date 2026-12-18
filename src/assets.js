@@ -23,9 +23,11 @@ try {
     pending.delete(id);
     if (error) p.reject(new Error(error)); else p.resolve(result);
   };
-  worker.onerror = () => { // Worker 挂了：让后续请求走主线程
+  worker.onerror = () => { // Worker 挂了：把挂起与后续请求全部无缝回退到主线程
     worker = null;
-    for (const p of pending.values()) p.reject(new Error('worker crashed'));
+    for (const p of pending.values()) {
+      (p.kind === 'bitmap' ? fetchBitmap(p.url) : fetchBuffer(p.url)).then(p.resolve, p.reject);
+    }
     pending.clear();
   };
 } catch { worker = null; }
@@ -35,7 +37,7 @@ function request(kind, relUrl) {
   if (!worker) return kind === 'bitmap' ? fetchBitmap(url) : fetchBuffer(url);
   return new Promise((resolve, reject) => {
     const id = nextId++;
-    pending.set(id, { resolve, reject });
+    pending.set(id, { kind, url, resolve, reject });
     worker.postMessage({ id, kind, url });
   });
 }
@@ -62,7 +64,7 @@ export function loadTexture(rel) {
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       tex.needsUpdate = true;
       tex.userData.url = rel;
-      tex.onUpdate = () => bitmap.close(); // 上传完 GPU 就不需要 CPU 侧的位图了
+      tex.onUpdate = () => { bitmap.close(); tex.onUpdate = null; }; // 上传完 GPU 就不需要 CPU 侧的位图了
       return tex;
     });
     p.catch(() => textures.delete(rel));

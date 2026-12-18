@@ -35,11 +35,11 @@ const cacheFirst = async (req) => {
   return res;
 };
 
-const staleWhileRevalidate = async (req) => {
+const staleWhileRevalidate = async (req, event) => {
   const cache = await caches.open(MUTABLE);
   const hit = await cache.match(req);
   const refresh = fetch(req).then((res) => { putSafe(cache, req, res); return res; });
-  if (hit) { refresh.catch(() => {}); return hit; }
+  if (hit) { event.waitUntil(refresh.catch(() => {})); return hit; }
   return refresh;
 };
 
@@ -63,7 +63,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== location.origin) return;
   if (request.headers.has('range')) return;
   if (HASHED.test(url.pathname)) e.respondWith(cacheFirst(request));
-  else if (SWR.test(url.pathname)) e.respondWith(staleWhileRevalidate(request));
+  else if (SWR.test(url.pathname)) e.respondWith(staleWhileRevalidate(request, e));
   else if (CATALOG.test(url.pathname)) e.respondWith(networkFirst(request));
   else if (request.mode === 'navigate') e.respondWith(networkFirst(request));
 });

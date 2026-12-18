@@ -19,7 +19,8 @@ export class Character {
     this.tokens = {};              // slot → 最新的换装请求号，用来丢弃过期结果
     this.actToken = 0;
     this.restFrame = Math.random() < 0.5 ? 0 : 1; // 站姿：两个换斗篷动作的最后一帧，随机取一
-    this.poses = loadBank(animInfo.poses.url).then((bank) => this.player.setRest(bank, this.restFrame));
+    this.poses = null;
+    this.#ensurePoses();
     this.acts = null;
 
     viewer.tick = (dt) => this.player.update(dt);
@@ -27,6 +28,14 @@ export class Character {
 
   get worn() {
     return Object.fromEntries([...this.parts].map(([slot, p]) => [slot, p.item]));
+  }
+
+  #ensurePoses() {
+    if (!this.poses) {
+      this.poses = loadBank(this.animInfo.poses.url).then((bank) => this.player.setRest(bank, this.restFrame));
+      this.poses.catch(() => { this.poses = null; });
+    }
+    return this.poses;
   }
 
   /** 预加载换装动作（一个 1 MB 左右的文件），空闲时调用 */
@@ -53,7 +62,7 @@ export class Character {
       [geo, mat] = await Promise.all([
         loadGeometry(item.mesh, { retain: true }),
         getMaterial(item, skinned, this.player.texture),
-        this.poses, // 蒙皮部件需要先有姿势，否则会闪一下 T-pose
+        this.#ensurePoses(), // 蒙皮部件需要先有姿势，否则会闪一下 T-pose
       ]);
     } catch (err) {
       releaseGeometry(item.mesh);
@@ -109,7 +118,7 @@ export class Character {
     const { body, neck, wing: wingItem, feet } = this.worn;
     const v = (arr) => (arr ? arr : [0, 0, 0]);
     // 斗篷偏移取颈饰的，没戴颈饰才取身体的
-    const wing = v((neck ?? body)?.off?.wing);
+    const wing = v(neck?.off?.wing ?? body?.off?.wing);
     const bNeck = v(body?.off?.neck);
     const wNeck = v(wingItem?.off?.neck);
     const neckOff = [bNeck[0] + wNeck[0], bNeck[1] + wNeck[1], bNeck[2] + wNeck[2]];

@@ -47,7 +47,8 @@ export const VERTEX = /* glsl */ `
       pos.x += sway;
       pos.z += cos(ph * 0.75 + pos.z * 0.6) * uClothWave * gust * 0.4;
     }
-    vNormalW = normalize(mat3(modelMatrix) * nrm);
+    vec3 wn = mat3(modelMatrix) * nrm;
+    vNormalW = dot(wn, wn) > 1e-8 ? normalize(wn) : vec3(0.0, 1.0, 0.0);
     vUv = uv;
     #ifdef SKY_LIGHTMAP
       vUv1 = auv1;
@@ -72,7 +73,7 @@ export const FRAGMENT = /* glsl */ `
   uniform sampler2D uTex;
   uniform bool uHasTex;
   uniform vec3 uTint;          // 染色（HSV 已在 CPU 转成 RGB）
-  uniform bool uOverride;      // true: 直接用染色，不乘贴图颜色
+  
   uniform float uOpacity;
   uniform float uAlphaTest;
   uniform float uEmissive;
@@ -107,7 +108,7 @@ export const FRAGMENT = /* glsl */ `
     }
     if (uAlphaTest > 0.0 && alpha < uAlphaTest) discard;
 
-    vec3 N = normalize(vNormalW);
+    vec3 N = dot(vNormalW, vNormalW) > 1e-8 ? normalize(vNormalW) : vec3(0.0, 1.0, 0.0);
     if (!gl_FrontFacing) N = -N;
     vec3 L = normalize(uLightDir);
     float NdotL = max(dot(N, L), 0.0);
@@ -121,13 +122,14 @@ export const FRAGMENT = /* glsl */ `
       lighting = uAmbient * ao.y + (keyC + fillC) * ao.x;
     #endif
 
-    vec3 V = normalize(cameraPosition - vWorldPos);
+    vec3 vd = cameraPosition - vWorldPos;
+    vec3 V = dot(vd, vd) > 1e-8 ? normalize(vd) : vec3(0.0, 0.0, 1.0);
     vec3 H = normalize(L + V);
     float spec = pow(max(dot(N, H), 0.0), SHININESS) * SPEC * NdotL;
     float fres = pow(1.0 - max(dot(N, V), 0.0), 5.0) * FRESNEL;
     vec3 gloss = uKey * spec + uFill * fres;
 
-    base = uOverride ? uTint : base * uTint;
+    base *= srgb2lin(uTint);
     // 发光半透明斗篷：边缘用菲涅尔羽化，近似游戏里 noise+capeIntegrity 的渐变透明
     if (uEmissive > 0.01 && uOpacity < 0.99) {
       alpha *= mix(1.0, 0.45, pow(1.0 - max(dot(N, V), 0.0), 3.0));

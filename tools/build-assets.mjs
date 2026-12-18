@@ -259,6 +259,7 @@ for (const key of SLOTS) {
       off: clean({ neck: validOffset(o.neck), wing: validOffset(o.wing), footY: o.footY || undefined }),
     }));
   }
+  list.sort((a, b) => (b.none ? 1 : 0) - (a.none ? 1 : 0));
   slots.push({ key, items: list });
 }
 function clean(obj) {
@@ -270,10 +271,14 @@ if (failedTextures.size) log('警告: 以下贴图缺失或无法解码，相关
 
 // 图标
 let iconCount = 0;
-await Promise.all([...iconSet].filter((f) => f.endsWith('.png')).map(async (f) => {
-  await sharp(path.join(RAW, 'icons', f)).webp({ quality: 88, alphaQuality: 100, effort: 5 }).toFile(path.join(OUT, 'i', f.replace(/\.png$/, '.webp')));
-  iconCount++;
-}));
+const iconFiles = [...iconSet].filter((f) => f.endsWith('.png'));
+const ICON_CONCURRENCY = 16;
+for (let i = 0; i < iconFiles.length; i += ICON_CONCURRENCY) {
+  await Promise.all(iconFiles.slice(i, i + ICON_CONCURRENCY).map(async (f) => {
+    await sharp(path.join(RAW, 'icons', f)).webp({ quality: 88, alphaQuality: 100, effort: 5 }).toFile(path.join(OUT, 'i', f.replace(/\.png$/, '.webp')));
+    iconCount++;
+  }));
+}
 log(`图标: ${iconCount} 个`);
 
 for (const f of fs.readdirSync(path.join(RAW, 'sfx'))) fs.copyFileSync(path.join(RAW, 'sfx', f), path.join(OUT, 'sfx', f));

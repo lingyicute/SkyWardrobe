@@ -91,14 +91,15 @@ export async function exportPMX(character) {
       const ids = [0, 0, 0, 0], ws = [1, 0, 0, 0];
       if (bi) {
         let activeCount = 0, sum = 0;
+        const base4 = i * 4;
         for (let k = 0; k < 4; k++) {
-          const bone = sk.slotToBone[bi[i * 4 + k]], weight = bw[i * 4 + k] / 255;
-          if (bone >= 0 && weight > 0) {
-            ids[activeCount] = bone;
-            ws[activeCount] = weight;
-            sum += weight;
-            activeCount++;
-          }
+          const bone = sk.slotToBone[bi[base4 + k]], weight = bw[base4 + k] / 255;
+          if (bone < 0 || weight <= 0) continue;
+          let dup = -1;
+          for (let u = 0; u < activeCount; u++) if (ids[u] === bone) { dup = u; break; }
+          if (dup >= 0) ws[dup] += weight;
+          else { ids[activeCount] = bone; ws[activeCount] = weight; activeCount++; }
+          sum += weight;
         }
         if (sum > 0) {
           for (let k = 0; k < activeCount; k++) ws[k] /= sum;
