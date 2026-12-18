@@ -31,14 +31,19 @@ class GlbWriter {
   }
   position(pos) {
     const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < pos.length; i++) {
-      min[i % 3] = Math.min(min[i % 3], pos[i]);
-      max[i % 3] = Math.max(max[i % 3], pos[i]);
+    for (let i = 0; i < pos.length; i += 3) {
+      for (let k = 0; k < 3; k++) {
+        const v = pos[i + k];
+        if (v < min[k]) min[k] = v;
+        if (v > max[k]) max[k] = v;
+      }
     }
     return this.accessor(pos, FLOAT, 'VEC3', pos.length / 3, { min, max });
   }
   indices(idx) {
-    const big = idx.length && idx.reduce((m, v) => Math.max(m, v), 0) > 65535;
+    let maxIdx = 0;
+    for (let i = 0; i < idx.length; i++) if (idx[i] > maxIdx) maxIdx = idx[i];
+    const big = maxIdx > 65535;
     return this.accessor(big ? Uint32Array.from(idx) : Uint16Array.from(idx), big ? UINT : USHORT, 'SCALAR', idx.length);
   }
   image(png) {
@@ -89,14 +94,19 @@ export async function exportGLB(character) {
   const textureIds = new Map();
   const material = async (mesh) => {
     const m = materialInfo(mesh);
-    const key = (m.texture?.userData.url ?? m.color.join(',')) + (m.transparent ? ':a' : '');
+    const texKey = m.texture?.userData?.url ?? '';
+    const key = `${texKey}|${m.color.join(',')}|${m.transparent ? m.opacity : 1}|${m.alphaTest}`;
     if (materialIds.has(key)) return materialIds.get(key);
     const pbr = { metallicFactor: 0, roughnessFactor: 1, baseColorFactor: [...m.color, m.transparent ? m.opacity : 1] };
-    if (m.texture) {
+    if (texKey) {
       if (!textureIds.has(m.texture)) textureIds.set(m.texture, w.image(await texturePng(m.texture)));
       pbr.baseColorTexture = { index: textureIds.get(m.texture) };
     }
-    w.json.materials.push({ pbrMetallicRoughness: pbr, doubleSided: true, alphaMode: m.transparent ? 'BLEND' : 'OPAQUE' });
+    const matDef = { pbrMetallicRoughness: pbr, doubleSided: true };
+    if (m.transparent) matDef.alphaMode = 'BLEND';
+    else if (m.alphaTest > 0) { matDef.alphaMode = 'MASK'; matDef.alphaCutoff = m.alphaTest; }
+    else matDef.alphaMode = 'OPAQUE';
+    w.json.materials.push(matDef);
     materialIds.set(key, w.json.materials.length - 1);
     return w.json.materials.length - 1;
   };
@@ -127,6 +137,7 @@ export async function exportGLB(character) {
           sum += weight;
         }
         if (sum > 0) for (let k = 0; k < 4; k++) W[i * 4 + k] /= sum;
+        else W[i * 4] = 1; // 无权重顶点保持在绑定姿势，避免在 Blender 里塌陷到原点
       }
       if (!joints.length) joints.push(0);
       // 穿戴偏移（斗篷/鞋/颈饰）在游戏里是蒙皮之后再平移的，这里直接加进绑定姿势的顶点

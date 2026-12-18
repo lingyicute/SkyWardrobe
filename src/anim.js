@@ -18,7 +18,6 @@ export class AnimPlayer {
     this.time = 0;
     this.shown = -1;  // 当前已写入骨骼纹理的帧
     this.rest = null; // 站姿帧
-    this.onFinish = null;
   }
 
   /** 摆一个静态姿势 */
@@ -35,7 +34,8 @@ export class AnimPlayer {
   play(bank, clip) {
     this.clip = { bank, ...clip };
     this.time = 0;
-    this.shown = -1;
+    this.shown = 0;
+    this.pose(bank, clip.start);
   }
 
   get playing() { return !!this.clip; }

@@ -72,14 +72,20 @@ export function createViewer(canvas, container, { onFps } = {}) {
   // 渲染循环
   let bloom = null;
   let wantGlow = false;
-  let dirty = true, raf = 0, inFrame = false, keepGoing = false;
+  let dirty = true, raf = 0, inFrame = false, keepGoing = false, asleep = true;
   let last = performance.now(), lastActive = last, lastFx = 0, fxTime = 0;
   const animatedMaterials = new Set();   // 只有这些材质的 uTime 会被更新
   let tick = () => false;                // 角色的逐帧更新，返回是否还要继续
 
+  let slowFrames = 0, fpsFrames = 0, fpsSince = last;
+
   function applyQuality() {
     const q = TIERS[tier];
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
+    if (!q.bloom && bloom) {
+      bloom.dispose();
+      bloom = null;
+    }
     resize();
   }
 
@@ -93,7 +99,16 @@ export function createViewer(canvas, container, { onFps } = {}) {
   }
 
   function schedule() {
-    if (!raf && !document.hidden) raf = requestAnimationFrame(frame);
+    if (!raf && !document.hidden) {
+      if (asleep) {
+        asleep = false;
+        last = performance.now();
+        fpsSince = last;
+        fpsFrames = 0;
+        slowFrames = 0;
+      }
+      raf = requestAnimationFrame(frame);
+    }
   }
 
   /** 请求重画。循环内部触发的（镜头阻尼、自转）只表示「这一帧有变化」，不算用户操作。 */
@@ -104,11 +119,10 @@ export function createViewer(canvas, container, { onFps } = {}) {
     schedule();
   }
 
-  let slowFrames = 0, fpsFrames = 0, fpsSince = last;
   function frame(now) {
     raf = 0;
     inFrame = true; keepGoing = false;
-    const dt = Math.min(0.1, (now - last) / 1000);
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
 
     const animating = tick(dt);
@@ -145,7 +159,12 @@ export function createViewer(canvas, container, { onFps } = {}) {
     }
     inFrame = false;
     if (keepGoing || spinning) schedule();
-    else onFps?.(null); // 休眠
+    else {
+      asleep = true;
+      fpsFrames = 0;
+      slowFrames = 0;
+      onFps?.(null); // 休眠
+    }
   }
 
   function draw() {
@@ -162,7 +181,8 @@ export function createViewer(canvas, container, { onFps } = {}) {
   controls.addEventListener('change', invalidate);
   new ResizeObserver(resize).observe(container);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else { last = performance.now(); invalidate(); }
+    if (document.hidden) { cancelAnimationFrame(raf); raf = 0; asleep = true; }
+    else invalidate();
   });
   applyQuality();
 

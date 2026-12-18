@@ -23,8 +23,11 @@ function presetToLighting(p) {
 
 async function main() {
   const catalog = await loadCatalog();
-  // 槽位以 catalog 的分组为准（兼容缺少 type 字段的旧 catalog / 缓存）
-  for (const s of catalog.slots) for (const it of s.items) it.type = s.key;
+  // 槽位以 catalog 的分组为准（兼容缺少 type 字段的旧 catalog / 缓存），并过滤掉 body 的虚拟「无」项
+  for (const s of catalog.slots) {
+    if (s.key === 'body') s.items = s.items.filter((it) => !it.none);
+    for (const it of s.items) it.type = s.key;
+  }
   const slotItems = (key) => catalog.slots.find((s) => s.key === key)?.items ?? [];
 
   // 初始穿搭：默认身体 + 默认发型
@@ -39,12 +42,13 @@ async function main() {
       playSfx('ObjectSelect');
       const slot = item.type;
       // 身体不能空着：选「无」时换回默认款
-      await wear(item.none ? (slot === 'body' ? defaultOf('body') : null) : item, slot);
+      const ok = await wear(item.none ? (slot === 'body' ? defaultOf('body') : null) : item, slot);
+      if (!ok) return;
       playSfx('cloth_3_' + (1 + Math.floor(Math.random() * 4)));
       character.playActFor(slot);
     },
     async onUnwear(slot) {
-      // 身体不能空着，脱下就换回默认款
+      // 身体不能空着，恢复默认款
       await wear(slot === 'body' ? defaultOf('body') : null, slot);
     },
   });
@@ -53,8 +57,9 @@ async function main() {
   character = new Character(viewer, catalog.anim);
 
   async function wear(item, slot) {
-    await character.wear(slot, item);
-    ui.setWorn(character.worn);
+    const ok = await character.wear(slot, item);
+    if (ok) ui.setWorn(character.worn);
+    return ok;
   }
 
   // 环境光 / 自由光影
@@ -62,9 +67,11 @@ async function main() {
   let lighting = presetToLighting(ENV_PRESETS.day);
   const applyLighting = () => viewer.setLighting(lighting);
   const panel = createLightPanel({
+    container: $('.viewport'),
     getState: () => lighting,
     setState: (patch) => { lighting = { ...lighting, ...patch }; applyLighting(); },
     reset: () => selectEnv(ENV_ORDER.indexOf('day')),
+    onToggle: (open) => ui.setLightOpen(open),
   });
   function selectEnv(i) {
     envIndex = i;
@@ -82,8 +89,8 @@ async function main() {
   ui.bind('btnEnv', () => selectEnv((envIndex + 1) % ENV_ORDER.length));
   ui.bind('btnLight', () => panel.toggle());
   ui.bind('btnSpin', () => { spinning = !spinning; viewer.setSpin(spinning); ui.setSpin(spinning); });
-  ui.bind('btnReset', () => { viewer.resetCamera(); selectEnv(ENV_ORDER.indexOf('day')); });
-  ui.bind('btnAspect', () => { ui.toggleAspect(); setTimeout(viewer.resize, 300); });
+  ui.bind('btnReset', () => viewer.resetCamera());
+  ui.bind('btnAspect', () => { ui.toggleAspect(); requestAnimationFrame(() => viewer.resize()); });
 
   // 导出功能体积不小，用到才加载
   const exporter = (name) => async (e) => {

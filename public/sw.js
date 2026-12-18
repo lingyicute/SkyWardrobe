@@ -22,19 +22,23 @@ self.addEventListener('activate', (e) => {
   })());
 });
 
+const putSafe = (cache, req, res) => {
+  if (res.ok) cache.put(req, res.clone()).catch(() => {});
+};
+
 const cacheFirst = async (req) => {
   const cache = await caches.open(IMMUTABLE);
   const hit = await cache.match(req);
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok) cache.put(req, res.clone());
+  putSafe(cache, req, res);
   return res;
 };
 
 const staleWhileRevalidate = async (req) => {
   const cache = await caches.open(MUTABLE);
   const hit = await cache.match(req);
-  const refresh = fetch(req).then((res) => { if (res.ok) cache.put(req, res.clone()); return res; });
+  const refresh = fetch(req).then((res) => { putSafe(cache, req, res); return res; });
   if (hit) { refresh.catch(() => {}); return hit; }
   return refresh;
 };
@@ -43,7 +47,7 @@ const networkFirst = async (req) => {
   const cache = await caches.open(MUTABLE);
   try {
     const res = await fetch(req);
-    if (res.ok) cache.put(req, res.clone());
+    putSafe(cache, req, res);
     return res;
   } catch (err) {
     const hit = await cache.match(req);

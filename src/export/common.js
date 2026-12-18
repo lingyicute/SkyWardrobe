@@ -47,12 +47,13 @@ export function bakePart(mesh, pose) {
   const bi = pose ? geo.getAttribute('boneIndices')?.array : null;
   const bw = pose ? geo.getAttribute('boneWeights')?.array : null;
   const t = mesh.position;
+  const liftY = pose ? (mesh.parent?.position.y ?? 0) : 0;
   const pos = new Float32Array(src.length);
   const nrm = srcN && new Float32Array(srcN.length);
   const m = new THREE.Matrix4(), v = new THREE.Vector3(), n = new THREE.Vector3();
   const skin = new THREE.Matrix4();
   const world = new THREE.Matrix4().set(
-    GROUP[0], 0, 0, 0, 0, GROUP[5], 0, 0, 0, 0, GROUP[10], 0, 0, 0, 0, 1)
+    GROUP[0], 0, 0, 0, 0, GROUP[5], 0, 0, 0, 0, GROUP[10], 0, 0, liftY, 0, 1)
     .multiply(new THREE.Matrix4().makeTranslation(t.x, t.y, t.z));
   for (let i = 0; i < count; i++) {
     v.fromArray(src, i * 3);
@@ -75,8 +76,8 @@ export function bakePart(mesh, pose) {
     }
     v.applyMatrix4(world);
     if (srcN) n.transformDirection(world);
-    pos.set([v.x, v.y, v.z], i * 3);
-    nrm?.set([n.x, n.y, n.z], i * 3);
+    pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z;
+    if (nrm) { nrm[i * 3] = n.x; nrm[i * 3 + 1] = n.y; nrm[i * 3 + 2] = n.z; }
   }
   return { pos, nrm, uv, idx: geo.index.array, count };
 }
@@ -89,25 +90,40 @@ export function materialInfo(mesh) {
     texture: override ? null : u.uTex.value,
     color: u.uTint.value.toArray(),
     opacity: u.uOpacity.value,
+    alphaTest: u.uAlphaTest?.value ?? 0,
     transparent: mesh.material.transparent,
   };
+}
+
+async function bitmapToPng(bmp) {
+  if (typeof OffscreenCanvas !== 'undefined') {
+    const c = new OffscreenCanvas(bmp.width, bmp.height);
+    c.getContext('2d').drawImage(bmp, 0, 0);
+    return new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+  }
+  const c = document.createElement('canvas');
+  c.width = bmp.width; c.height = bmp.height;
+  c.getContext('2d').drawImage(bmp, 0, 0);
+  const blob = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('PNG 编码失败'))), 'image/png'));
+  return new Uint8Array(await blob.arrayBuffer());
 }
 
 /** 贴图转 PNG 字节。.png 资源直接取原文件，webp 走 canvas 转一次 */
 const pngCache = new Map();
 export function texturePng(tex) {
-  const rel = tex.userData.url;
+  const rel = tex.userData?.url;
+  if (!rel) return Promise.resolve(null);
   if (!pngCache.has(rel)) {
-    pngCache.set(rel, (async () => {
+    const p = (async () => {
       const res = await fetch(assetUrl(rel));
+      if (!res.ok) throw new Error(`贴图加载失败 ${res.status}: ${rel}`);
       const blob = await res.blob();
       if (blob.type === 'image/png') return new Uint8Array(await blob.arrayBuffer());
       const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-      const c = new OffscreenCanvas(bmp.width, bmp.height);
-      c.getContext('2d').drawImage(bmp, 0, 0);
-      bmp.close();
-      return new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
-    })());
+      try { return await bitmapToPng(bmp); } finally { bmp.close(); }
+    })();
+    p.catch(() => pngCache.delete(rel));
+    pngCache.set(rel, p);
   }
   return pngCache.get(rel);
 }
@@ -115,7 +131,12 @@ export function texturePng(tex) {
 // 骨架
 let rigPromise = null;
 export function loadRig(character) {
-  rigPromise ??= fetch(assetUrl(character.animInfo.rig)).then((r) => r.json()).then((j) => j.bones);
+  if (!rigPromise) {
+    rigPromise = fetch(assetUrl(character.animInfo.rig))
+      .then((r) => { if (!r.ok) throw new Error(`骨架加载失败 ${r.status}`); return r.json(); })
+      .then((j) => j.bones);
+    rigPromise.catch(() => { rigPromise = null; });
+  }
   return rigPromise;
 }
 export { loadBank };
