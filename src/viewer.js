@@ -74,7 +74,7 @@ export function createViewer(canvas, container, { onFps, onContextRestored } = {
   let bloom = null;
   let wantGlow = false;
   let dirty = true, raf = 0, inFrame = false, keepGoing = false, asleep = true;
-  let last = performance.now(), lastActive = last, lastFx = 0, fxTime = 0;
+  let last = performance.now(), lastActive = last, lastFx = 0, fxTime = 0, appliedFxTime = 0;
   const animatedMaterials = new Set();   // 只有这些材质的 uTime 会被更新
   let tick = () => false;                // 角色的逐帧更新，返回是否还要继续
 
@@ -82,8 +82,9 @@ export function createViewer(canvas, container, { onFps, onContextRestored } = {
 
   function applyQuality() {
     const q = TIERS[tier];
+    const samples = lowEnd ? 2 : 4;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
-    if (!q.bloom && bloom) {
+    if (bloom && (!q.bloom || bloom.samples !== samples)) {
       bloom.dispose();
       bloom = null;
     }
@@ -139,12 +140,16 @@ export function createViewer(canvas, container, { onFps, onContextRestored } = {
       fxTime += Math.min(dt, 0.05);
       if (now - lastFx >= 33) { // 布料/星光 30fps 就够了
         lastFx = now;
-        for (const m of animatedMaterials) m.uniforms.uTime.value = fxTime;
+        appliedFxTime = fxTime;
+        for (const m of animatedMaterials) m.uniforms.uTime.value = appliedFxTime;
         dirty = true;
       }
     }
 
     if (dirty) {
+      for (const m of animatedMaterials) {
+        if (m.uniforms.uTime.value !== appliedFxTime) m.uniforms.uTime.value = appliedFxTime;
+      }
       dirty = false;
       draw();
       fpsFrames++;
@@ -193,6 +198,8 @@ export function createViewer(canvas, container, { onFps, onContextRestored } = {
   const onCtxRestored = () => {
     // 先让调用方把依赖旧上下文的资源准备好（同步部分），再重绘
     const ready = Promise.resolve(onContextRestored?.()).catch(() => {});
+    bloom?.dispose();
+    bloom = null;
     applyQuality();
     invalidate();
     ready.then(invalidate);
