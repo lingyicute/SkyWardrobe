@@ -75,6 +75,7 @@ export function createViewer(canvas, container, { onFps, onContextRestored, onQu
   // 渲染循环
   let bloom = null;
   let wantGlow = false;
+  let contextLost = false;
   let dirty = true, raf = 0, inFrame = false, keepGoing = false, asleep = true;
   let last = performance.now(), lastActive = last, lastFx = 0, fxTime = 0, appliedFxTime = 0;
   const animatedMaterials = new Set();   // 只有这些材质的 uTime 会被更新
@@ -103,7 +104,7 @@ export function createViewer(canvas, container, { onFps, onContextRestored, onQu
   }
 
   function schedule() {
-    if (!raf && !document.hidden) {
+    if (!raf && !document.hidden && !contextLost) {
       if (asleep) {
         asleep = false;
         last = performance.now();
@@ -202,8 +203,13 @@ export function createViewer(canvas, container, { onFps, onContextRestored, onQu
     else invalidate();
   };
   document.addEventListener('visibilitychange', onVis);
-  const onCtxLost = (e) => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; asleep = true; };
+  const onCtxLost = (e) => {
+    e.preventDefault();
+    contextLost = true;
+    cancelAnimationFrame(raf); raf = 0; asleep = true;
+  };
   const onCtxRestored = () => {
+    contextLost = false;
     // 先让调用方把依赖旧上下文的资源准备好（同步部分），再重绘
     const ready = Promise.resolve(onContextRestored?.()).catch(() => {});
     bloom?.dispose();
