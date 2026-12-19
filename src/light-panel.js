@@ -18,8 +18,8 @@ export function createLightPanel({ container = document.body, anchorEl = null, g
   el.innerHTML = `
     <div class="light-head">光影调节<button class="light-close" title="关闭" aria-label="关闭">×</button></div>
     ${ROWS.map((r) => `
-      <div class="light-row"><label>${r.label}</label>
-        <input data-k="${r.k}" ${r.color ? 'type="color"' : `type="range" min="${r.min}" max="${r.max}" step="${r.step}"`}>
+      <div class="light-row"><label for="light-${r.k}">${r.label}</label>
+        <input id="light-${r.k}" data-k="${r.k}" ${r.color ? 'type="color"' : `type="range" min="${r.min}" max="${r.max}" step="${r.step}"`}>
         <span class="light-val" data-v="${r.k}"></span></div>`).join('')}
     <div class="light-actions"><button class="light-btn" data-act="reset">重置预设</button></div>`;
   container.append(el);
