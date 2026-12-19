@@ -1662,13 +1662,18 @@ function decodeKtx(bytes) {
     };
   }
   if (glInternalFormat === 0x8051 || glInternalFormat === 0x8c41) {
-    if (imageSize < width * height * 3) return null;
+    // KTX 1 的未压缩像素行按 4 字节对齐，填充字节不是下一行的颜色。
+    const stride = Math.ceil(width * 3 / 4) * 4;
+    if (imageSize < stride * height) return null;
     const out = new Uint8Array(width * height * 4);
-    for (let i = 0, j = 0; i < width * height * 3; i += 3, j += 4) {
-      out[j] = raw[offset + i];
-      out[j + 1] = raw[offset + i + 1];
-      out[j + 2] = raw[offset + i + 2];
-      out[j + 3] = 255;
+    for (let y = 0, j = 0; y < height; y++) {
+      let i = offset + y * stride;
+      for (let x = 0; x < width; x++, i += 3, j += 4) {
+        out[j] = raw[i];
+        out[j + 1] = raw[i + 1];
+        out[j + 2] = raw[i + 2];
+        out[j + 3] = 255;
+      }
     }
     return { width, height, data: out, srgb: glInternalFormat === 0x8c41 };
   }
