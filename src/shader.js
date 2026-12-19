@@ -31,9 +31,11 @@ export const VERTEX = /* glsl */ `
     vec3 pos = position;
     vec3 nrm = normal;
     #ifdef SKY_SKINNED
-      mat4 skin =
-        boneMatrix(boneIndices.x) * boneWeights.x + boneMatrix(boneIndices.y) * boneWeights.y +
-        boneMatrix(boneIndices.z) * boneWeights.z + boneMatrix(boneIndices.w) * boneWeights.w;
+      // 每个骨矩阵要读取 4 个纹素，只取实际参与蒙皮的骨槽。
+      mat4 skin = boneMatrix(boneIndices.x) * boneWeights.x;
+      if (boneWeights.y > 0.0) skin += boneMatrix(boneIndices.y) * boneWeights.y;
+      if (boneWeights.z > 0.0) skin += boneMatrix(boneIndices.z) * boneWeights.z;
+      if (boneWeights.w > 0.0) skin += boneMatrix(boneIndices.w) * boneWeights.w;
       // 没有权重的顶点退化成单位阵，避免塌到原点
       if (dot(boneWeights, vec4(1.0)) < 0.0001) skin = mat4(1.0);
       pos = (skin * vec4(position, 1.0)).xyz;
