@@ -44,6 +44,22 @@ test('没有缓存时保留原始错误', async () => {
   assert.equal(res.status, 502);
 });
 
+test('请求物品表不等待缓存打开，成功后写入副本', async () => {
+  let ready = false, started, saved;
+  const request = worker(async () => {
+    started = !ready;
+    return new Response('new');
+  }, async () => {
+    await Promise.resolve();
+    ready = true;
+    return { put: async (_, res) => { saved = await res.text(); } };
+  });
+  const res = await request('assets/catalog.json');
+  assert.ok(started);
+  assert.equal(await res.text(), 'new');
+  assert.equal(saved, 'new');
+});
+
 test('命中图标缓存时直接存储后台响应，未命中时仍能读取响应', async () => {
   for (const hit of [true, false]) {
     const fresh = new Response('new');

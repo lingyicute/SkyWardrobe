@@ -63,18 +63,21 @@ const staleWhileRevalidate = async (event) => {
 
 const networkFirst = async (event) => {
   const req = event.request;
-  const cache = await openSafe(MUTABLE);
+  const opening = openSafe(MUTABLE);
   let res;
   try {
     res = await fetch(req);
   } catch (err) {
-    const hit = await matchSafe(cache, req);
+    const hit = await matchSafe(await opening, req);
     if (hit) return hit;
     throw err;
   }
   // fetch 遇到 5xx 不会抛错；没有可用副本时仍返回原响应。
-  if (res.status >= 500) return (await matchSafe(cache, req)) ?? res;
-  putSafe(cache, event, res);
+  if (res.status >= 500) return (await matchSafe(await opening, req)) ?? res;
+  if (res.ok) {
+    const copy = res.clone();
+    event.waitUntil(opening.then((cache) => cache?.put(req, copy)).catch(() => {}));
+  }
   return res;
 };
 
