@@ -127,6 +127,9 @@ function buildGeometry(buf) {
   const IndexArray = h.index32 ? Uint32Array : Uint16Array;
   geo.setIndex(new THREE.BufferAttribute(new IndexArray(buf, base + h.at.index, h.indexCount), 1));
   geo.boundingBox = new THREE.Box3(new THREE.Vector3(...h.bbox.slice(0, 3)), new THREE.Vector3(...h.bbox.slice(3)));
+  // 即使关闭视锥裁剪，three 首次排序也会求包围球。直接用 SKM 的包围盒，省去两遍顶点扫描。
+  geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere());
+  geo.boundingSphere.radius += 1e-5; // 覆盖 bbox 保留五位小数的舍入误差
   geo.userData.url = null;
   return geo;
 }
