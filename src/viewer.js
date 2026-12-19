@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Bloom } from './postfx.js';
-import { sharedUniforms } from './materials.js';
+import { sharedUniforms, setLightDirection } from './materials.js';
 import { IDLE_ANIM_LINGER } from './config.js';
 
 // 画质档位。未手动锁定时，帧率持续偏低会自动往下掉一档
@@ -248,7 +248,7 @@ export function createViewer(canvas, container, { onFps, onContextRestored, onQu
     sharedUniforms.uKey.value.set(...hex(s.key, s.keyInt));
     sharedUniforms.uFill.value.set(...hex(s.fill, s.fillInt));
     const az = (s.az * Math.PI) / 180, el = (s.el * Math.PI) / 180;
-    const dir = sharedUniforms.uLightDir.value.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+    const dir = setLightDirection(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
     // 影子往主光反方向偏一点
     shadow.position.x = -dir.x * 0.12;
     shadow.position.z = -dir.z * 0.12;
