@@ -8,9 +8,11 @@
 const VERSION = 2;
 const IMMUTABLE = `sky-immutable-v${VERSION}`;
 const MUTABLE = `sky-mutable-v${VERSION}`;
-const HASHED = /\/(assets\/(m|t|a)\/[^/]+\.[0-9a-f]{8}\.\w+|app\/.+)$/;
-const SWR = /\/assets\/(i|sfx)\//;
-const CATALOG = /\/assets\/catalog\.json$/;
+// 相对于注册目录匹配，避免部署在 /app/ 下时整个站点都命中永久缓存。
+const SCOPE = new URL(self.registration.scope).pathname;
+const HASHED = /^(assets\/(m|t|a)\/[^/]+\.[0-9a-f]{8}\.\w+|app\/.+)$/;
+const SWR = /^assets\/(i|sfx)\//;
+const CATALOG = /^assets\/catalog\.json$/;
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
@@ -70,10 +72,11 @@ self.addEventListener('fetch', (e) => {
   const { request } = e;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  if (url.origin !== location.origin) return;
+  if (url.origin !== location.origin || !url.pathname.startsWith(SCOPE)) return;
   if (request.headers.has('range')) return;
-  if (HASHED.test(url.pathname)) e.respondWith(cacheFirst(e));
-  else if (SWR.test(url.pathname)) e.respondWith(staleWhileRevalidate(e));
-  else if (CATALOG.test(url.pathname)) e.respondWith(networkFirst(e));
+  const path = url.pathname.slice(SCOPE.length);
+  if (HASHED.test(path)) e.respondWith(cacheFirst(e));
+  else if (SWR.test(path)) e.respondWith(staleWhileRevalidate(e));
+  else if (CATALOG.test(path)) e.respondWith(networkFirst(e));
   else if (request.mode === 'navigate') e.respondWith(networkFirst(e));
 });
