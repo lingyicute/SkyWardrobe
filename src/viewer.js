@@ -95,7 +95,9 @@ export function createViewer(canvas, container, { onFps, onContextRestored, onQu
   }
 
   function resize() {
-    const w = Math.max(1, container.clientWidth), h = Math.max(1, container.clientHeight);
+    // three 会向下取整物理尺寸，低画质下 1 个 CSS 像素可能变成 0。
+    const minSize = Math.ceil(1 / renderer.getPixelRatio());
+    const w = Math.max(minSize, container.clientWidth), h = Math.max(minSize, container.clientHeight);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
