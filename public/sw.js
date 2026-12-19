@@ -28,32 +28,36 @@ self.addEventListener('activate', (e) => {
 // 浏览器禁用存储或缓存损坏时，仍可直接走网络。
 const openSafe = (name) => caches.open(name).catch(() => null);
 const matchSafe = (cache, req) => cache?.match(req).catch(() => null);
-const putSafe = (cache, req, res) => {
-  if (cache && res.ok) cache.put(req, res.clone()).catch(() => {});
+const putSafe = (cache, event, res) => {
+  // 响应可以立即交给页面，但写入完成前不能让浏览器终止 Worker。
+  if (cache && res.ok) event.waitUntil(cache.put(event.request, res.clone()).catch(() => {}));
 };
 
-const cacheFirst = async (req) => {
+const cacheFirst = async (event) => {
+  const req = event.request;
   const cache = await openSafe(IMMUTABLE);
   const hit = await matchSafe(cache, req);
   if (hit) return hit;
   const res = await fetch(req);
-  putSafe(cache, req, res);
+  putSafe(cache, event, res);
   return res;
 };
 
-const staleWhileRevalidate = async (req, event) => {
+const staleWhileRevalidate = async (event) => {
+  const req = event.request;
   const cache = await openSafe(MUTABLE);
   const hit = await matchSafe(cache, req);
-  const refresh = fetch(req).then((res) => { putSafe(cache, req, res); return res; });
+  const refresh = fetch(req).then((res) => { putSafe(cache, event, res); return res; });
   if (hit) { event.waitUntil(refresh.catch(() => {})); return hit; }
   return refresh;
 };
 
-const networkFirst = async (req) => {
+const networkFirst = async (event) => {
+  const req = event.request;
   const cache = await openSafe(MUTABLE);
   try {
     const res = await fetch(req);
-    putSafe(cache, req, res);
+    putSafe(cache, event, res);
     return res;
   } catch (err) {
     const hit = await matchSafe(cache, req);
@@ -68,8 +72,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(request.url);
   if (url.origin !== location.origin) return;
   if (request.headers.has('range')) return;
-  if (HASHED.test(url.pathname)) e.respondWith(cacheFirst(request));
-  else if (SWR.test(url.pathname)) e.respondWith(staleWhileRevalidate(request, e));
-  else if (CATALOG.test(url.pathname)) e.respondWith(networkFirst(request));
-  else if (request.mode === 'navigate') e.respondWith(networkFirst(request));
+  if (HASHED.test(url.pathname)) e.respondWith(cacheFirst(e));
+  else if (SWR.test(url.pathname)) e.respondWith(staleWhileRevalidate(e));
+  else if (CATALOG.test(url.pathname)) e.respondWith(networkFirst(e));
+  else if (request.mode === 'navigate') e.respondWith(networkFirst(e));
 });
