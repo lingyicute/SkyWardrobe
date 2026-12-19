@@ -229,11 +229,9 @@ export function createViewer(canvas, container, { onFps, onContextRestored, onQu
   };
   const onCtxRestored = () => {
     contextLost = false;
-    // 先让调用方把依赖旧上下文的资源准备好（同步部分），再重绘
-    const ready = Promise.resolve(onContextRestored?.()).catch(() => {});
+    // 先同步装好占位图，异步恢复的贴图按需请求重绘。
+    Promise.resolve(onContextRestored?.(invalidate)).catch(() => {});
     applyQuality();
-    invalidate();
-    ready.then(invalidate);
   };
   canvas.addEventListener('webglcontextlost', onCtxLost);
   canvas.addEventListener('webglcontextrestored', onCtxRestored);
