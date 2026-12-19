@@ -47,6 +47,11 @@ export class Character {
     return this.acts;
   }
 
+  // 选回当前穿搭也要让在途的换装请求失效。
+  cancelWear(slot) {
+    for (const key of slot ? [slot] : SLOT_ORDER) this.tokens[key] = (this.tokens[key] ?? 0) + 1;
+  }
+
   /**
    * 穿上 / 脱下一个槽位。先把新部件完整构建好，再替换旧的；
    * 加载失败时旧部件保持不动。

@@ -45,8 +45,10 @@ async function main() {
       const slot = item.type;
       const cur = character.worn[slot];
       // 选「无」但该槽位本来就空着 / 再次点击同一件身体 -> 不重复播动画和音效
-      if (item.none && !cur) return;
-      if (!item.none && cur?.id === item.id && slot === 'body') return;
+      if ((item.none && !cur) || (slot === 'body' && cur?.id === item.id)) {
+        character.cancelWear(slot);
+        return;
+      }
 
       playSfx('ObjectSelect');
       // 非身体槽位再次点击已穿物品 -> 脱下；身体选「无」则换回默认款
@@ -147,7 +149,10 @@ async function main() {
     const def = defaultOutfit();
     const cur = character.worn;
     const keys = Object.keys(cur);
-    if (keys.length === 2 && cur.body?.id === def.body?.id && cur.hair?.id === def.hair?.id) return;
+    if (keys.length === 2 && cur.body?.id === def.body?.id && cur.hair?.id === def.hair?.id) {
+      character.cancelWear();
+      return;
+    }
     playSfx('ObjectSelect');
     await character.setOutfit(def);
     ui.setWorn(character.worn);
