@@ -41,10 +41,11 @@ export function createLightPanel({ container = document.body, anchorEl = null, g
     new ResizeObserver(position).observe(anchorEl);
   }
 
-  const sync = () => {
+  const sync = (key) => {
     const s = getState();
     for (const r of refs) {
-      r.input.value = s[r.k];
+      if (key && key !== r.k) continue;
+      if (!key) r.input.value = s[r.k];
       r.val.textContent = r.color ? s[r.k] : Math.round(s[r.k] * 100) / 100 + (r.unit ?? '');
     }
   };
@@ -57,7 +58,7 @@ export function createLightPanel({ container = document.body, anchorEl = null, g
     const k = e.target.dataset.k;
     if (!k) return;
     setState({ [k]: e.target.type === 'range' ? Number(e.target.value) : e.target.value });
-    sync();
+    sync(k);
   });
   el.querySelector('.light-close').onclick = () => setOpen(false);
   el.querySelector('[data-act="reset"]').onclick = () => { reset(); sync(); };
