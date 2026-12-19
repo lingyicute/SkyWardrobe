@@ -204,6 +204,16 @@ export function createViewer(canvas, container, { onFps, onContextRestored, onQu
   controls.addEventListener('change', invalidate);
   const ro = new ResizeObserver(resize);
   ro.observe(container);
+  // 跨屏时 CSS 尺寸可能不变，ResizeObserver 收不到像素比变化。
+  const resolutionQuery = () => matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+  let resolution = resolutionQuery();
+  function onResolutionChange() {
+    resolution.removeEventListener('change', onResolutionChange);
+    resolution = resolutionQuery();
+    resolution.addEventListener('change', onResolutionChange);
+    resize();
+  }
+  resolution.addEventListener('change', onResolutionChange);
   const onVis = () => {
     if (document.hidden) { cancelAnimationFrame(raf); raf = 0; asleep = true; }
     else invalidate();
@@ -264,6 +274,7 @@ export function createViewer(canvas, container, { onFps, onContextRestored, onQu
     dispose() {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      resolution.removeEventListener('change', onResolutionChange);
       document.removeEventListener('visibilitychange', onVis);
       canvas.removeEventListener('webglcontextlost', onCtxLost);
       canvas.removeEventListener('webglcontextrestored', onCtxRestored);
