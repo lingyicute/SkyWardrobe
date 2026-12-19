@@ -19,11 +19,13 @@ class GlbWriter {
   length = 0;
 
   #view(bytes) {
-    const buf = new Uint8Array(pad4(bytes.byteLength));
-    buf.set(new Uint8Array(bytes.buffer ?? bytes, bytes.byteOffset ?? 0, bytes.byteLength));
+    // 快照中的数据不再修改，保留字节视图，最后合并文件时才复制。
+    const buf = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const padding = pad4(buf.length) - buf.length;
     this.json.bufferViews.push({ buffer: 0, byteOffset: this.length, byteLength: bytes.byteLength });
     this.chunks.push(buf);
-    this.length += buf.length;
+    if (padding) this.chunks.push(new Uint8Array(padding));
+    this.length += buf.length + padding;
     return this.json.bufferViews.length - 1;
   }
   accessor(data, componentType, type, count, extra) {
@@ -45,7 +47,8 @@ class GlbWriter {
     let maxIdx = 0;
     for (let i = 0; i < idx.length; i++) if (idx[i] > maxIdx) maxIdx = idx[i];
     const big = maxIdx >= 65535;
-    return this.accessor(big ? Uint32Array.from(idx) : Uint16Array.from(idx), big ? UINT : USHORT, 'SCALAR', idx.length);
+    const IndexArray = big ? Uint32Array : Uint16Array;
+    return this.accessor(idx instanceof IndexArray ? idx : new IndexArray(idx), big ? UINT : USHORT, 'SCALAR', idx.length);
   }
   image(png) {
     this.json.images.push({ bufferView: this.#view(png), mimeType: 'image/png' });
@@ -59,14 +62,13 @@ class GlbWriter {
     const json = new TextEncoder().encode(JSON.stringify(this.json));
     const jsonPadded = new Uint8Array(pad4(json.length)).fill(0x20);
     jsonPadded.set(json);
-    const bin = concat(this.chunks);
     const head = new DataView(new ArrayBuffer(20));
     head.setUint32(0, 0x46546c67, true); head.setUint32(4, 2, true);
-    head.setUint32(8, 12 + 8 + jsonPadded.length + 8 + bin.length, true);
+    head.setUint32(8, 12 + 8 + jsonPadded.length + 8 + this.length, true);
     head.setUint32(12, jsonPadded.length, true); head.setUint32(16, 0x4e4f534a, true);
     const binHead = new DataView(new ArrayBuffer(8));
-    binHead.setUint32(0, bin.length, true); binHead.setUint32(4, 0x004e4942, true);
-    return concat([new Uint8Array(head.buffer), jsonPadded, new Uint8Array(binHead.buffer), bin]);
+    binHead.setUint32(0, this.length, true); binHead.setUint32(4, 0x004e4942, true);
+    return concat([new Uint8Array(head.buffer), jsonPadded, new Uint8Array(binHead.buffer), ...this.chunks]);
   }
 }
 
