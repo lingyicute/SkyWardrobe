@@ -1,6 +1,7 @@
 // 带骨骼的 GLB：顶点保持游戏原始坐标系，绑定姿势 = 部件本身的绑定姿势，骨骼层级用 MMD 基础骨架（腰/上半身/首/頭/手/足…）
 // 加上光遇的附加骨骼，导进 Blender 可以直接摆姿势。
 import { floats, materialInfo, texturePng, loadRig, invert, multiply, translation, concat, download, srgbToLinear } from './common.js';
+import { MODEL_SCALE } from '../config.js';
 import { buildSkeleton } from './skeleton.js';
 
 const FLOAT = 5126, USHORT = 5123, UINT = 5125;
@@ -69,7 +70,7 @@ class GlbWriter {
   }
 }
 
-export async function exportGLB({ meshes, animInfo }) {
+export async function exportGLB({ meshes, animInfo, liftY = 0 }) {
   const rig = await loadRig(animInfo);
   const sk = buildSkeleton(rig);
   const w = new GlbWriter();
@@ -79,6 +80,9 @@ export async function exportGLB({ meshes, animInfo }) {
   // 否则摆姿势时关节的旋转中心会和顶点错位。
   const bones = sk.bones;
   const root = w.node({ name: 'Root', children: [] });
+  // 垫高是世界空间的米数。蒙皮顶点跟随骨架，不能再平移一次网格。
+  const lift = liftY / MODEL_SCALE;
+  if (lift) w.json.nodes[root].translation = [0, lift, 0];
   w.json.scenes[0].nodes.push(root);
   const boneNode = bones.map((b) => {
     const local = b.parent != null ? multiply(invert(translation(bones[b.parent].pos)), translation(b.pos)) : translation(b.pos);
@@ -162,6 +166,7 @@ export async function exportGLB({ meshes, animInfo }) {
       });
       nodeExtra = { skin: w.json.skins.length - 1 };
     } else {
+      if (lift) nodeExtra.translation = [0, lift, 0];
       // 没有骨骼的部件：和蒙皮部件同一个空间（部件本地坐标 + 穿戴偏移）
       const pos = floats(geo, 'position'), nrm = floats(geo, 'normal'), uv = floats(geo, 'uv');
       const { x, y, z } = mesh.position;
