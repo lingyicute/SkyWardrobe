@@ -226,7 +226,7 @@ export function createViewer(canvas, container, { onFps, onContextRestored, onQu
   const hex = (h, k) => new THREE.Color(h).toArray().map((v) => v * k);
   /** state: { bg, ambient, ambientInt, key, keyInt, az, el, fill, fillInt }，颜色为 #rrggbb 或数字 */
   function setLighting(s) {
-    renderer.setClearColor(new THREE.Color(s.bg));
+    scene.background = new THREE.Color(s.bg);
     sharedUniforms.uAmbient.value.set(...hex(s.ambient, s.ambientInt));
     sharedUniforms.uKey.value.set(...hex(s.key, s.keyInt));
     sharedUniforms.uFill.value.set(...hex(s.fill, s.fillInt));
