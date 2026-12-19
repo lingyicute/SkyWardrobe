@@ -48,7 +48,7 @@ export function createViewer(canvas, container, { onFps, onContextRestored, onQu
     autoRotate: !matchMedia('(prefers-reduced-motion: reduce)').matches, autoRotateSpeed: 2,
   });
   controls.target.set(...TARGET_HOME);
-  controls.update();
+  controls.update(0);
   controls.saveState();
 
   // 假阴影：一张预烘焙的径向渐变，贴在地面上
@@ -238,9 +238,13 @@ export function createViewer(canvas, container, { onFps, onContextRestored, onQu
     setGlow(on) { if (on !== wantGlow) { wantGlow = on; invalidate(); } },
     setSpin(on) { controls.autoRotate = on; invalidate(); },
     resetCamera() {
-      const damp = controls.enableDamping;
+      const damp = controls.enableDamping, spin = controls.autoRotate;
+      // reset() 内部也会 update，先在旧位置消耗剩余的旋转和平移。
+      controls.autoRotate = false;
       controls.enableDamping = false;
+      controls.update(0);
       controls.reset();
+      controls.autoRotate = spin;
       controls.enableDamping = damp;
       invalidate();
     },
