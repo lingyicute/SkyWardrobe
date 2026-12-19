@@ -15,7 +15,8 @@ const CATALOG = /\/assets\/catalog\.json$/;
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const key of await caches.keys()) {
+    const keys = await caches.keys().catch(() => []);
+    for (const key of keys) {
       // CacheStorage 由同源站点共享，只清理衣橱自己的旧版本。
       const match = /^sky-(?:immutable|mutable)-v(\d+)$/.exec(key);
       if (match && Number(match[1]) < VERSION) await caches.delete(key);
@@ -24,13 +25,16 @@ self.addEventListener('activate', (e) => {
   })());
 });
 
+// 浏览器禁用存储或缓存损坏时，仍可直接走网络。
+const openSafe = (name) => caches.open(name).catch(() => null);
+const matchSafe = (cache, req) => cache?.match(req).catch(() => null);
 const putSafe = (cache, req, res) => {
-  if (res.ok) cache.put(req, res.clone()).catch(() => {});
+  if (cache && res.ok) cache.put(req, res.clone()).catch(() => {});
 };
 
 const cacheFirst = async (req) => {
-  const cache = await caches.open(IMMUTABLE);
-  const hit = await cache.match(req);
+  const cache = await openSafe(IMMUTABLE);
+  const hit = await matchSafe(cache, req);
   if (hit) return hit;
   const res = await fetch(req);
   putSafe(cache, req, res);
@@ -38,21 +42,21 @@ const cacheFirst = async (req) => {
 };
 
 const staleWhileRevalidate = async (req, event) => {
-  const cache = await caches.open(MUTABLE);
-  const hit = await cache.match(req);
+  const cache = await openSafe(MUTABLE);
+  const hit = await matchSafe(cache, req);
   const refresh = fetch(req).then((res) => { putSafe(cache, req, res); return res; });
   if (hit) { event.waitUntil(refresh.catch(() => {})); return hit; }
   return refresh;
 };
 
 const networkFirst = async (req) => {
-  const cache = await caches.open(MUTABLE);
+  const cache = await openSafe(MUTABLE);
   try {
     const res = await fetch(req);
     putSafe(cache, req, res);
     return res;
   } catch (err) {
-    const hit = await cache.match(req);
+    const hit = await matchSafe(cache, req);
     if (hit) return hit;
     throw err;
   }
