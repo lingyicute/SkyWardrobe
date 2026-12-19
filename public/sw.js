@@ -49,9 +49,16 @@ const staleWhileRevalidate = async (event) => {
   const req = event.request;
   const cache = await openSafe(MUTABLE);
   const hit = await matchSafe(cache, req);
-  const refresh = fetch(req).then((res) => { putSafe(cache, event, res); return res; });
-  if (hit) { event.waitUntil(refresh.catch(() => {})); return hit; }
-  return refresh;
+  if (hit) {
+    // 页面读取的是旧副本，后台响应只有缓存一个消费者。
+    event.waitUntil(fetch(req).then((res) => {
+      if (res.ok) return cache.put(req, res);
+    }).catch(() => {}));
+    return hit;
+  }
+  const res = await fetch(req);
+  putSafe(cache, event, res);
+  return res;
 };
 
 const networkFirst = async (event) => {

@@ -43,3 +43,17 @@ test('没有缓存时保留原始错误', async () => {
   const res = await worker(async () => new Response(null, { status: 502 }), open)('assets/catalog.json');
   assert.equal(res.status, 502);
 });
+
+test('命中图标缓存时直接存储后台响应，未命中时仍能读取响应', async () => {
+  for (const hit of [true, false]) {
+    const fresh = new Response('new');
+    let saved;
+    const request = worker(async () => fresh, async () => ({
+      match: async () => hit ? new Response('cached') : undefined,
+      put: async (_, res) => { saved = res; await res.text(); },
+    }));
+    const res = await request('assets/i/icon.webp');
+    assert.equal(saved === fresh, hit);
+    assert.equal(await res.text(), hit ? 'cached' : 'new');
+  }
+});
