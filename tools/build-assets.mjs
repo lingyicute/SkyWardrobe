@@ -276,15 +276,17 @@ for (const { items } of slots) for (const item of items) if (item.icon) usedIcon
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 for (const [, name] of html.matchAll(/assets\/i\/([\w.-]+\.webp)/g)) usedIcons.add(name);
 const iconFiles = [...usedIcons].map((name) => name.replace(/\.webp$/, '.png'));
-let iconCount = 0;
-const ICON_CONCURRENCY = 16;
-for (let i = 0; i < iconFiles.length; i += ICON_CONCURRENCY) {
-  await Promise.all(iconFiles.slice(i, i + ICON_CONCURRENCY).map(async (f) => {
-    await sharp(path.join(RAW, 'icons', f)).webp({ quality: 88, alphaQuality: 100, effort: 5 }).toFile(path.join(OUT, 'i', f.replace(/\.png$/, '.webp')));
-    iconCount++;
+// 共享迭代器，单个文件完成后立即补位，不等整批最慢的任务。
+async function convertAll(files, limit, convert) {
+  const queue = files.values();
+  await Promise.all(Array.from({ length: Math.min(limit, files.length) }, async () => {
+    for (const file of queue) await convert(file);
   }));
 }
-log(`图标: ${iconCount} 个`);
+await convertAll(iconFiles, 16, async (f) => {
+  await sharp(path.join(RAW, 'icons', f)).webp({ quality: 88, alphaQuality: 100, effort: 5 }).toFile(path.join(OUT, 'i', f.replace(/\.png$/, '.webp')));
+});
+log(`图标: ${iconFiles.length} 个`);
 
 for (const f of fs.readdirSync(path.join(RAW, 'sfx'))) fs.copyFileSync(path.join(RAW, 'sfx', f), path.join(OUT, 'sfx', f));
 
