@@ -103,9 +103,13 @@ export class Character {
     return true;
   }
 
-  /** 一次性设置整套穿搭（初始化/重置） */
+  /** 一次性设置整套穿搭（初始化/重置），全部成功且未被后续操作覆盖才返回 true。 */
   async setOutfit(worn) {
-    await Promise.all(SLOT_ORDER.map((slot) => this.wear(slot, worn[slot] ?? null)));
+    const requests = SLOT_ORDER.map((slot) => this.wear(slot, worn[slot] ?? null));
+    // 先完成的槽位也可能在等待其他部件时被重新选择。
+    const tokens = { ...this.tokens };
+    const results = await Promise.all(requests);
+    return SLOT_ORDER.every((slot, i) => results[i] && tokens[slot] === this.tokens[slot]);
   }
 
   /** 播放该槽位对应的换装动作（斗篷有两个动作，随机一个） */
