@@ -48,7 +48,7 @@ export function createUi(catalog, { onPick, onUnwear, onHover }) {
   const buttons = new Map();    // key → button
   const btnCache = new Map();   // key → cached button（复用已解码的图标节点）
   const catCounts = new Map();  // catId → { btn, badge, total }
-  let lastRenderSig = null;
+  let renderedCategory = null;
 
   const keyOf = (item) => `${item.type}:${item.id}`;
 
@@ -144,7 +144,9 @@ export function createUi(catalog, { onPick, onUnwear, onHover }) {
   let lastQuery = '';
   let results = itemsOf;
   function updateResults(q) {
-    if (q === lastQuery) return;
+    if (q === lastQuery) return false;
+    const previous = results;
+    let changed = !q || !lastQuery; // 进出搜索时，跨分类标签和「无」项会变化
     lastQuery = q;
     results = q ? new Map() : itemsOf;
     const matches = q && makeMatches(q);
@@ -154,21 +156,25 @@ export function createUi(catalog, { onPick, onUnwear, onHover }) {
         const list = (itemsOf.get(id) ?? []).filter((it) => !it.none && matches(it));
         results.set(id, list);
         count = list.length;
+        const before = previous.get(id);
+        // 数量相同也可能换了物品；分类内顺序始终与目录一致。
+        if (!changed && (before.length !== count || list.some((item, i) => item !== before[i]))) changed = true;
+        if (previous !== itemsOf && before.length === count) continue;
       }
       rec.badge.textContent = count;
       rec.btn.classList.toggle('is-empty', !!q && count === 0);
     }
+    return changed;
   }
 
   // 物品网格
   function renderGrid() {
     const q = query.trim().toLowerCase();
-    const sig = `${category}\0${q}`;
-    if (sig === lastRenderSig) return;
-    lastRenderSig = sig;
+    const changed = updateResults(q);
+    if (!changed && renderedCategory === category) return;
+    renderedCategory = category;
     cancelHover();
 
-    updateResults(q);
     const list = results.get(category) ?? [];
     shown.clear(); buttons.clear();
     grid.replaceChildren();
