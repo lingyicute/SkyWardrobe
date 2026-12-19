@@ -5,9 +5,9 @@
 //   catalog.json、index.html：network-first，离线时回落到缓存。
 //     catalog 里写着带哈希的资源文件名，不能比 index.html 旧，否则发布新版后旧文件已被删除，会 404
 //   带 Range 的请求（<audio> 会发）不拦截：Cache API 存不了 206，Safari 也不接受 SW 回的整包 200
-const VERSION = 'v2';
-const IMMUTABLE = `sky-immutable-${VERSION}`;
-const MUTABLE = `sky-mutable-${VERSION}`;
+const VERSION = 2;
+const IMMUTABLE = `sky-immutable-v${VERSION}`;
+const MUTABLE = `sky-mutable-v${VERSION}`;
 const HASHED = /\/(assets\/(m|t|a)\/[^/]+\.[0-9a-f]{8}\.\w+|app\/.+)$/;
 const SWR = /\/assets\/(i|sfx)\//;
 const CATALOG = /\/assets\/catalog\.json$/;
@@ -16,7 +16,9 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     for (const key of await caches.keys()) {
-      if (!key.endsWith(VERSION)) await caches.delete(key);
+      // CacheStorage 由同源站点共享，只清理衣橱自己的旧版本。
+      const match = /^sky-(?:immutable|mutable)-v(\d+)$/.exec(key);
+      if (match && Number(match[1]) < VERSION) await caches.delete(key);
     }
     await self.clients.claim();
   })());
