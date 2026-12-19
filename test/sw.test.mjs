@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+
+const source = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
+const scope = 'https://example.org/wardrobe/';
+
+function worker(fetch, open) {
+  const handlers = {};
+  const self = { registration: { scope }, addEventListener(type, fn) { handlers[type] = fn; } };
+  runInNewContext(source, { self, location: new URL(scope), URL, fetch, caches: { open } });
+  return async (path, mode = 'cors') => {
+    const request = { method: 'GET', url: scope + path, mode, headers: new Headers() };
+    const tasks = [];
+    let response;
+    handlers.fetch({ request, respondWith(p) { response = p; }, waitUntil(p) { tasks.push(p); } });
+    const res = await response;
+    for (const task of tasks) await task;
+    return res;
+  };
+}
+
+for (const [path, mode] of [['assets/catalog.json', 'cors'], ['', 'navigate']]) {
+  test(`${path || '首页'}：断网和服务端故障时使用缓存，不掩盖 404`, async () => {
+    const cache = { match: async () => new Response('cached') };
+    for (const status of [0, 503, 404]) {
+      const request = worker(async () => {
+        if (!status) throw new TypeError('offline');
+        return new Response('error', { status });
+      }, async () => cache);
+      const res = await request(path, mode);
+      assert.equal(res.status, status === 404 ? 404 : 200);
+      assert.equal(await res.text(), status === 404 ? 'error' : 'cached');
+    }
+  });
+}
+
+test('没有缓存时保留原始错误', async () => {
+  const open = async () => ({ match: async () => undefined });
+  const error = new Error('offline');
+  await assert.rejects(worker(async () => { throw error; }, open)('assets/catalog.json'), error);
+  const res = await worker(async () => new Response(null, { status: 502 }), open)('assets/catalog.json');
+  assert.equal(res.status, 502);
+});

@@ -57,15 +57,18 @@ const staleWhileRevalidate = async (event) => {
 const networkFirst = async (event) => {
   const req = event.request;
   const cache = await openSafe(MUTABLE);
+  let res;
   try {
-    const res = await fetch(req);
-    putSafe(cache, event, res);
-    return res;
+    res = await fetch(req);
   } catch (err) {
     const hit = await matchSafe(cache, req);
     if (hit) return hit;
     throw err;
   }
+  // fetch 遇到 5xx 不会抛错；没有可用副本时仍返回原响应。
+  if (res.status >= 500) return (await matchSafe(cache, req)) ?? res;
+  putSafe(cache, event, res);
+  return res;
 };
 
 self.addEventListener('fetch', (e) => {
