@@ -17,15 +17,6 @@ function makeFallback(item) {
   return span;
 }
 
-function iconImg(name) {
-  const img = document.createElement('img');
-  img.alt = '';
-  img.draggable = false;
-  img.decoding = 'async';
-  img.src = iconUrl(name);
-  return img;
-}
-
 function makeMatches(q) {
   const terms = q.split(/\s+/).filter(Boolean);
   return (it) => {
@@ -52,6 +43,29 @@ export function createUi(catalog, { onPick, onUnwear, onHover }) {
 
   const keyOf = (item) => `${item.type}:${item.id}`;
 
+  // 网格按钮离开 DOM 后仍会复用；已穿行移除时则不再重试。
+  const failedIcons = new Map();
+  function iconImg(name, fallback, lazy = false) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.draggable = false;
+    img.decoding = 'async';
+    if (lazy) img.loading = 'lazy';
+    img.onerror = () => {
+      if (failedIcons.has(img) || (!lazy && !img.isConnected)) return;
+      failedIcons.set(img, fallback(img));
+    };
+    img.src = iconUrl(name);
+    return img;
+  }
+  globalThis.addEventListener('online', () => {
+    for (const [img, restore] of failedIcons) {
+      restore();
+      img.src = img.src;
+    }
+    failedIcons.clear();
+  });
+
   function getItemButton(item, cross = false) {
     const key = keyOf(item);
     let btn = btnCache.get(key);
@@ -65,15 +79,17 @@ export function createUi(catalog, { onPick, onUnwear, onHover }) {
       const current = worn[item.type];
       setActive(btn, current ? current.id === item.id : !!item.none);
       if (item.icon) {
-        const img = iconImg(item.icon);
-        img.loading = 'lazy';
-        img.addEventListener('error', () => {
-          if (btn.classList.contains('is-no-icon')) return;
+        btn.append(iconImg(item.icon, (img) => {
+          const label = makeFallback(item);
           btn.classList.add('is-no-icon');
-          img.remove();
-          btn.append(makeFallback(item));
-        }, { once: true });
-        btn.append(img);
+          img.hidden = true;
+          btn.append(label);
+          return () => {
+            label.remove();
+            img.hidden = false;
+            btn.classList.remove('is-no-icon');
+          };
+        }, true));
       } else {
         btn.classList.add('is-no-icon');
         btn.append(makeFallback(item));
@@ -102,9 +118,10 @@ export function createUi(catalog, { onPick, onUnwear, onHover }) {
     btn.setAttribute('aria-label', cat.label);
     btn.setAttribute('role', 'tab');
     btn.setAttribute('aria-selected', String(cat.id === category));
-    const img = iconImg(cat.icon + '.webp');
-    img.addEventListener('error', () => { img.style.visibility = 'hidden'; }, { once: true });
-    btn.append(img);
+    btn.append(iconImg(cat.icon + '.webp', (img) => {
+      img.style.visibility = 'hidden';
+      return () => { img.style.visibility = ''; };
+    }));
     const total = (itemsOf.get(cat.id) ?? []).filter((it) => !it.none).length;
     const n = document.createElement('span');
     n.className = 'cat-count';
@@ -295,7 +312,11 @@ export function createUi(catalog, { onPick, onUnwear, onHover }) {
     for (const cat of CATEGORIES) {
       const prev = worn[cat.id], item = next[cat.id];
       if (item !== prev) {
-        if (prev) wornList.children[index].remove();
+        if (prev) {
+          const row = wornList.children[index];
+          if (failedIcons.size) failedIcons.delete(row.querySelector('img'));
+          row.remove();
+        }
         if (item) wornList.insertBefore(makeWornRow(cat, item), wornList.children[index] ?? null);
       }
       if (item) index++;
@@ -312,9 +333,12 @@ export function createUi(catalog, { onPick, onUnwear, onHover }) {
     row.innerHTML = '<div class="worn-icon"></div><div class="worn-info"><span class="worn-cat"></span><span class="worn-name"></span></div>';
     const iconBox = row.querySelector('.worn-icon');
     if (item.icon) {
-      const img = iconImg(item.icon);
-      img.addEventListener('error', () => { img.remove(); iconBox.textContent = shortLabel(item).slice(0, 2); }, { once: true });
-      iconBox.append(img);
+      iconBox.append(iconImg(item.icon, (img) => {
+        const label = document.createTextNode(shortLabel(item).slice(0, 2));
+        img.hidden = true;
+        iconBox.append(label);
+        return () => { label.remove(); img.hidden = false; };
+      }));
     } else {
       iconBox.textContent = shortLabel(item).slice(0, 2);
     }
