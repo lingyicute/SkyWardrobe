@@ -206,14 +206,15 @@ export function createViewer(canvas, container, { onFps, onContextRestored, onQu
   const onCtxLost = (e) => {
     e.preventDefault();
     contextLost = true;
+    // 恢复后不能再用新上下文删除旧的帧缓冲和纹理。
+    bloom?.dispose();
+    bloom = null;
     cancelAnimationFrame(raf); raf = 0; asleep = true;
   };
   const onCtxRestored = () => {
     contextLost = false;
     // 先让调用方把依赖旧上下文的资源准备好（同步部分），再重绘
     const ready = Promise.resolve(onContextRestored?.()).catch(() => {});
-    bloom?.dispose();
-    bloom = null;
     applyQuality();
     invalidate();
     ready.then(invalidate);
