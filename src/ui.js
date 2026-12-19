@@ -156,6 +156,7 @@ export function createUi(catalog, { onPick, onUnwear, onHover }) {
     const sig = `${category}\0${q}`;
     if (sig === lastRenderSig) return;
     lastRenderSig = sig;
+    cancelHover();
 
     const matchFn = makeMatches(q);
     updateCategoryBadges(q, matchFn);
@@ -246,14 +247,16 @@ export function createUi(catalog, { onPick, onUnwear, onHover }) {
   grid.addEventListener('click', (e) => { const it = itemOf(e); if (it) onPick(it); });
 
   let hoverTimer = 0;
+  const cancelHover = () => clearTimeout(hoverTimer);
   const hover = (e) => {
     const it = itemOf(e);
-    clearTimeout(hoverTimer);
+    cancelHover();
     if (it) hoverTimer = setTimeout(() => onHover(it), HOVER_DELAY);
   };
   grid.addEventListener('pointerover', hover);
   grid.addEventListener('focusin', hover);
-  grid.addEventListener('pointerleave', () => clearTimeout(hoverTimer));
+  grid.addEventListener('pointerleave', cancelHover);
+  grid.addEventListener('focusout', cancelHover);
 
   search.addEventListener('input', () => { query = search.value; renderGrid(); });
   search.addEventListener('keydown', (e) => {
