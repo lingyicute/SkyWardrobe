@@ -52,7 +52,7 @@ export function createUi(catalog, { onPick, onUnwear, onHover }) {
 
   const keyOf = (item) => `${item.type}:${item.id}`;
 
-  function getItemButton(item) {
+  function getItemButton(item, cross = false) {
     const key = keyOf(item);
     let btn = btnCache.get(key);
     if (!btn) {
@@ -80,7 +80,13 @@ export function createUi(catalog, { onPick, onUnwear, onHover }) {
       }
       btnCache.set(key, btn);
     }
-    if (btn._catTag) {
+    if (cross && !btn._catTag) {
+      const tag = document.createElement('span');
+      tag.className = 'item-cat-tag';
+      tag.textContent = CAT_LABEL.get(item.type) ?? item.type;
+      btn.append(tag);
+      btn._catTag = tag;
+    } else if (!cross && btn._catTag) {
       btn._catTag.remove();
       btn._catTag = null;
     }
@@ -181,12 +187,7 @@ export function createUi(catalog, { onPick, onUnwear, onHover }) {
       note.textContent = noteText;
       frag.append(note);
       for (const item of cross) {
-        const btn = getItemButton(item);
-        const tag = document.createElement('span');
-        tag.className = 'item-cat-tag';
-        tag.textContent = CAT_LABEL.get(item.type) ?? item.type;
-        btn.append(tag);
-        btn._catTag = tag;
+        const btn = getItemButton(item, true);
         const key = keyOf(item);
         frag.append(btn);
         shown.set(key, item);
