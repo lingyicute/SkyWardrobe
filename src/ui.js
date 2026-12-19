@@ -27,7 +27,6 @@ function iconImg(name) {
 }
 
 function makeMatches(q) {
-  if (!q) return () => true;
   const terms = q.split(/\s+/).filter(Boolean);
   return (it) => {
     const hay = `${it.label} ${it.id}`.toLowerCase();
@@ -135,18 +134,23 @@ export function createUi(catalog, { onPick, onUnwear, onHover }) {
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); catBar.scrollLeft += e.deltaY; }
   }, { passive: false });
 
-  function updateCategoryBadges(q, matchFn) {
-    for (const cat of CATEGORIES) {
-      const rec = catCounts.get(cat.id);
-      if (!rec) continue;
-      if (!q) {
-        rec.badge.textContent = rec.total;
-        rec.btn.classList.remove('is-empty');
-      } else {
-        const count = (itemsOf.get(cat.id) ?? []).reduce((n, it) => n + (!it.none && matchFn(it) ? 1 : 0), 0);
-        rec.badge.textContent = count;
-        rec.btn.classList.toggle('is-empty', count === 0);
+  // 同一关键词下切换分类只改变展示顺序，计数和网格共用一次筛选结果。
+  let lastQuery = '';
+  let results = itemsOf;
+  function updateResults(q) {
+    if (q === lastQuery) return;
+    lastQuery = q;
+    results = q ? new Map() : itemsOf;
+    const matches = q && makeMatches(q);
+    for (const [id, rec] of catCounts) {
+      let count = rec.total;
+      if (matches) {
+        const list = (itemsOf.get(id) ?? []).filter((it) => !it.none && matches(it));
+        results.set(id, list);
+        count = list.length;
       }
+      rec.badge.textContent = count;
+      rec.btn.classList.toggle('is-empty', !!q && count === 0);
     }
   }
 
@@ -158,9 +162,8 @@ export function createUi(catalog, { onPick, onUnwear, onHover }) {
     lastRenderSig = sig;
     cancelHover();
 
-    const matchFn = makeMatches(q);
-    updateCategoryBadges(q, matchFn);
-    const list = (itemsOf.get(category) ?? []).filter((it) => (!q || !it.none) && matchFn(it));
+    updateResults(q);
+    const list = results.get(category) ?? [];
     shown.clear(); buttons.clear();
     grid.replaceChildren();
     grid.scrollTop = 0;
@@ -168,10 +171,7 @@ export function createUi(catalog, { onPick, onUnwear, onHover }) {
     const cross = [];
     if (q) {
       for (const cat of CATEGORIES) {
-        if (cat.id === category) continue;
-        for (const it of itemsOf.get(cat.id) ?? []) {
-          if (!it.none && matchFn(it)) cross.push(it);
-        }
+        if (cat.id !== category) cross.push(...results.get(cat.id));
       }
     }
 
@@ -195,7 +195,7 @@ export function createUi(catalog, { onPick, onUnwear, onHover }) {
     };
 
     if (list.length) {
-      const realCount = q ? list.length + cross.length : list.filter((it) => !it.none).length;
+      const realCount = q ? list.length + cross.length : catCounts.get(category).total;
       $('#panelCount').textContent = realCount;
       const frag = document.createDocumentFragment();
       for (const item of list) {
