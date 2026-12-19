@@ -166,8 +166,9 @@ async function main() {
     btn.disabled = true;
     btn.textContent = '导出中…';
     try {
+      const snapshot = character.snapshotForExport();
       const mod = await import('./export/index.js');
-      await mod[name](character);
+      await mod[name](snapshot);
     } catch (err) {
       console.error(err);
       alert('导出失败：' + err.message);
