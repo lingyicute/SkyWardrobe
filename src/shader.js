@@ -74,7 +74,7 @@ export const FRAGMENT = /* glsl */ `
   uniform vec3 uLightDir, uAmbient, uKey, uFill;
   uniform sampler2D uTex;
   uniform bool uHasTex;
-  uniform vec3 uTint;          // 染色（HSV 已在 CPU 转成 RGB）
+  uniform vec3 uLinearTint;
   
   uniform float uOpacity;
   uniform float uAlphaTest;
@@ -134,7 +134,7 @@ export const FRAGMENT = /* glsl */ `
     float fres = pow(edge, 5.0) * FRESNEL;
     vec3 gloss = uKey * spec + uFill * fres;
 
-    base *= srgb2lin(uTint);
+    base *= uLinearTint;
     // 发光半透明斗篷：边缘用菲涅尔羽化，近似游戏里 noise+capeIntegrity 的渐变透明
     if (uEmissive > 0.01 && uOpacity < 0.99) {
       alpha *= mix(1.0, 0.45, pow(edge, 3.0));
