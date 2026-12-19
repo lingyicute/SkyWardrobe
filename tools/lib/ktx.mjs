@@ -1626,6 +1626,7 @@ function decodeKtx(bytes) {
   const glInternalFormat = dv.getUint32(28, true);
   const width = dv.getUint32(36, true);
   const height = dv.getUint32(40, true);
+  if (!width || !height) return null;
   const kvSize = dv.getUint32(60, true);
   let offset = 64 + kvSize;
   if (offset + 4 > raw.length) return null;
@@ -1682,10 +1683,11 @@ function decodeKtx(bytes) {
   const isEtc2 = glInternalFormat === GL_ETC2_RGB || glInternalFormat === GL_ETC2_SRGB || hasAlpha;
   if (!isEtc2) return null; // 只软解 ETC2 系列
 
-  const out = new Uint8Array(width * height * 4);
-  const bdv = new DataView(raw.buffer, raw.byteOffset + offset, imageSize);
   const bxCount = Math.ceil(width / 4),
     byCount = Math.ceil(height / 4);
+  if (imageSize < bxCount * byCount * (hasAlpha ? 16 : 8)) return null;
+  const out = new Uint8Array(width * height * 4);
+  const bdv = new DataView(raw.buffer, raw.byteOffset + offset, imageSize);
   let p = 0;
   for (let by = 0; by < byCount; by++) {
     for (let bx = 0; bx < bxCount; bx++) {
