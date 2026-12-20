@@ -4,7 +4,7 @@ import { floats, loadParts, loadRig, invert, multiply, translation, concat, down
 import { MODEL_SCALE } from '../config.js';
 import { buildSkeleton } from './skeleton.js';
 
-const FLOAT = 5126, USHORT = 5123, UINT = 5125;
+const FLOAT = 5126, UBYTE = 5121, USHORT = 5123, UINT = 5125;
 const pad4 = (n) => (n + 3) & ~3;
 const round6 = (v) => Math.round(v * 1e6) / 1e6;
 
@@ -135,7 +135,8 @@ export async function exportGLB({ meshes, animInfo, liftY = 0 }) {
       const count = pos.length / 3;
       const joints = [];                 // 这个部件用到的 MMD 骨骼
       const jointPos = new Map();
-      const J = new Uint16Array(count * 4), W = new Float32Array(count * 4);
+      const JointArray = bones.length <= 256 ? Uint8Array : Uint16Array;
+      const J = new JointArray(count * 4), W = new Float32Array(count * 4);
       const mapJoint = (bone) => {
         if (!jointPos.has(bone)) { jointPos.set(bone, joints.length); joints.push(bone); }
         return jointPos.get(bone);
@@ -164,7 +165,7 @@ export async function exportGLB({ meshes, animInfo, liftY = 0 }) {
       prim.attributes.POSITION = w.position(pos);
       if (nrm) prim.attributes.NORMAL = w.accessor(nrm, FLOAT, 'VEC3', count);
       if (uv) prim.attributes.TEXCOORD_0 = w.accessor(uv, FLOAT, 'VEC2', count);
-      prim.attributes.JOINTS_0 = w.accessor(J, USHORT, 'VEC4', count);
+      prim.attributes.JOINTS_0 = w.accessor(J, JointArray === Uint8Array ? UBYTE : USHORT, 'VEC4', count);
       prim.attributes.WEIGHTS_0 = w.accessor(W, FLOAT, 'VEC4', count);
       const ibm = new Float32Array(joints.length * 16);
       joints.forEach((b, j) => ibm.set(invert(translation(bones[b].pos)), j * 16));
