@@ -42,7 +42,9 @@ export class Character {
 
   #ensurePoses() {
     if (!this.poses) {
-      this.poses = loadBank(this.animInfo.poses.url).then((bank) => this.player.setRest(bank, this.restFrame));
+      const { url, names } = this.animInfo.poses;
+      this.poses = loadBank(url, (names?.length ?? 2) * this.player.stride)
+        .then((bank) => this.player.setRest(bank, this.restFrame));
       this.poses.catch(() => { this.poses = null; });
     }
     return this.poses;
@@ -51,7 +53,9 @@ export class Character {
   /** 预加载换装动作（一个 1 MB 左右的文件），空闲时调用 */
   warmUp() {
     if (!this.acts) {
-      this.acts = loadBank(this.animInfo.acts.url);
+      const { url, clips } = this.animInfo.acts;
+      const frames = Math.max(...Object.values(clips).map(({ start, frames }) => start + frames));
+      this.acts = loadBank(url, frames * this.player.stride);
       this.acts.catch(() => { this.acts = null; });
     }
     return this.acts;

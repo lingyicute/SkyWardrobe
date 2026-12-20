@@ -52,3 +52,26 @@ test('重置期间已穿列表跟随场景变化，迟到的默认部件不覆�
   assert.equal(updates.length, count);
   assert.deepEqual(c.worn, updates.at(-1));
 });
+
+test('截断的站姿和动作库不进入缓存，后续换装可重试', async () => {
+  const { viewer } = setup();
+  const fetchNow = globalThis.fetch;
+  const calls = { poses: 0, acts: 0 };
+  globalThis.fetch = async (url) => {
+    const kind = /short-(poses|acts)\.bin$/.exec(url)?.[1];
+    if (!kind) return fetchNow(url);
+    const frames = kind === 'poses' ? 2 : 3;
+    return new Response(new Float32Array(++calls[kind] === 1 ? 16 : frames * 16));
+  };
+  const c = new Character(viewer, {
+    slots: 1, poses: { url: 'short-poses.bin', names: ['a', 'b'] },
+    acts: { url: 'short-acts.bin', clips: { a: { start: 0, frames: 1 }, b: { start: 1, frames: 2 } } },
+  });
+  await assert.rejects(c.poses, /short-poses.bin/);
+  assert.equal(c.player.rest, null);
+  assert.ok(await c.wear('body', item('retry')));
+  assert.equal(c.player.rest.bank.length, 32);
+  await assert.rejects(c.warmUp(), /short-acts.bin/);
+  assert.equal((await c.warmUp()).length, 48);
+  assert.deepEqual(calls, { poses: 2, acts: 2 });
+});
