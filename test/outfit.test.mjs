@@ -75,3 +75,18 @@ test('截断的站姿和动作库不进入缓存，后续换装可重试', async
   assert.equal((await c.warmUp()).length, 48);
   assert.deepEqual(calls, { poses: 2, acts: 2 });
 });
+
+test('只重置配饰时保留原身体和发型，取消这些槽位在途的换装', async () => {
+  const c = setup();
+  const defaults = { body: item('defaultBody'), hair: item('defaultHair') };
+  await c.setOutfit({ ...defaults, hat: item('cap') });
+  const body = c.parts.get('body').mesh, hair = c.parts.get('hair').mesh;
+  const pending = c.wear('hair', item('lateHair'));
+  c.viewer.draws = 0;
+  assert.ok(await c.setOutfit(defaults));
+  assert.equal(await pending, false);
+  assert.equal(c.viewer.draws, 1);
+  assert.equal(c.parts.get('body').mesh, body);
+  assert.equal(c.parts.get('hair').mesh, hair);
+  assert.deepEqual(c.worn, defaults);
+});
