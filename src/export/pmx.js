@@ -71,7 +71,11 @@ export async function exportPMX({ meshes, animInfo, liftY = 0 }) {
   const vertexBytes = vertexCount <= 65536 ? 2 : 4;
   // 骨骼索引有符号，-1 表示没有父骨。计入 IK 和附加骨骼后再选宽度。
   const boneBytes = bones.length <= 128 ? 1 : bones.length <= 32768 ? 2 : 4;
-  const w = writer(1 << 20);
+  const indexCount = baked.reduce((n, p) => n + p.b.idx.length, 0);
+  // BDEF4 每顶点 12 个浮点数、1 个类型字节、4 个骨骼索引和 1 个边缘倍率。
+  // 给骨架和材质等预留 16 KiB，不够时 writer 仍会扩容。
+  const vertexStride = 53 + 4 * boneBytes;
+  const w = writer(vertexCount * vertexStride + indexCount * vertexBytes + 16384);
   const boneIndex = boneBytes === 1 ? w.u8 : boneBytes === 2 ? w.u16 : w.u32;
   const vertexIndex = vertexBytes === 2 ? w.u16 : w.u32;
   w.raw(new TextEncoder().encode('PMX '));
@@ -120,7 +124,7 @@ export async function exportPMX({ meshes, animInfo, liftY = 0 }) {
   }
 
   // 面
-  w.u32(baked.reduce((n, p) => n + p.b.idx.length, 0));
+  w.u32(indexCount);
   baked.forEach(({ b }, k) => {
     const off = base[k], idx = b.idx;
     for (let j = 0; j < idx.length; j++) vertexIndex(off + idx[j]);
