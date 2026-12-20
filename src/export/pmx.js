@@ -66,15 +66,20 @@ export async function exportPMX({ meshes, animInfo, liftY = 0 }) {
   baked.sort((a, b) => a.mat - b.mat);
   for (const p of baked) materials[p.mat].tris += p.b.idx.length / 3;
 
+  const vertexCount = baked.reduce((n, p) => n + p.b.count, 0);
+  // 面索引是无符号数，按合并后的顶点总数选宽度。
+  const vertexBytes = vertexCount <= 65536 ? 2 : 4;
   const w = writer(1 << 20);
+  const vertexIndex = vertexBytes === 2 ? w.u16 : w.u32;
   w.raw(new TextEncoder().encode('PMX '));
   w.f32(2.0);
   w.u8(8); w.u8(0); w.u8(0);               // 8 个配置字节：UTF-16LE，无附加 UV
-  for (let i = 0; i < 6; i++) w.u8(4);     // 各类索引宽度 4 字节
+  w.u8(vertexBytes);
+  for (let i = 0; i < 5; i++) w.u8(4);
   for (const s of ['Sky 衣橱', 'SKY Wardrobe', 'Sky outfit export', 'Exported from SKY Wardrobe']) w.str(s);
 
   // 顶点
-  w.u32(baked.reduce((n, p) => n + p.b.count, 0));
+  w.u32(vertexCount);
   const base = [];
   let offset = 0;
   for (const { mesh, b } of baked) {
@@ -115,7 +120,7 @@ export async function exportPMX({ meshes, animInfo, liftY = 0 }) {
   w.u32(baked.reduce((n, p) => n + p.b.idx.length, 0));
   baked.forEach(({ b }, k) => {
     const off = base[k], idx = b.idx;
-    for (let j = 0; j < idx.length; j++) w.u32(off + idx[j]);
+    for (let j = 0; j < idx.length; j++) vertexIndex(off + idx[j]);
   });
 
   // 贴图表
