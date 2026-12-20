@@ -6,7 +6,8 @@ import { AnimPlayer } from './anim.js';
 import { MODEL_SCALE, SLOT_ORDER } from './config.js';
 
 export class Character {
-  constructor(viewer, animInfo) {
+  constructor(viewer, animInfo, onWornChange) {
+    this.onWornChange = onWornChange;
     this.viewer = viewer;
     this.animInfo = animInfo;
     this.group = new THREE.Group();
@@ -155,7 +156,8 @@ export class Character {
   #refresh() {
     // 穿搭已变，动作库加载完成后不能再补播上一套的动作。
     this.actToken++;
-    const { body, neck, wing: wingItem, feet } = this.worn;
+    const worn = this.worn;
+    const { body, neck, wing: wingItem, feet } = worn;
     const v = (arr) => (arr ? arr : [0, 0, 0]);
     // 斗篷偏移取颈饰的，没戴颈饰才取身体的
     const wing = v(neck?.off?.wing ?? body?.off?.wing);
@@ -180,5 +182,6 @@ export class Character {
     }
     this.viewer.setGlow(glow);
     this.viewer.invalidate();
+    this.onWornChange?.(worn);
   }
 }
