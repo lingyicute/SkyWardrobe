@@ -159,6 +159,15 @@ export function loadTexture(rel) {
 const MAX_GEOMETRIES = 64;
 const geometries = new Map();   // rel → { promise, refs, inflight }
 
+// Float16BufferAttribute 构造时会复制传入的 typed array。保留它的半精度读写方法，
+// 但让数据和其他属性一样直接指向 SKM。
+function halfUv(buf, offset, count) {
+  const attr = new THREE.Float16BufferAttribute([], 2);
+  attr.array = new Uint16Array(buf, offset, count * 2);
+  attr.count = count;
+  return attr;
+}
+
 function buildGeometry(buf) {
   const dv = new DataView(buf);
   if (dv.getUint32(0, true) !== 0x314d4b53) throw new Error('不是 SKM 文件'); // 'SKM1'
@@ -169,9 +178,9 @@ function buildGeometry(buf) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buf, base + h.at.position, n * 3), 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(buf, base + h.at.normal, n * 4), 4, true));
-  if (h.uv === 'f16') geo.setAttribute('uv', new THREE.Float16BufferAttribute(new Uint16Array(buf, base + h.at.uv, n * 2), 2));
+  if (h.uv === 'f16') geo.setAttribute('uv', halfUv(buf, base + h.at.uv, n));
   else if (h.uv === 'f32') geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(buf, base + h.at.uv, n * 2), 2));
-  if (h.uv1) geo.setAttribute('auv1', new THREE.Float16BufferAttribute(new Uint16Array(buf, base + h.at.uv1, n * 2), 2));
+  if (h.uv1) geo.setAttribute('auv1', halfUv(buf, base + h.at.uv1, n));
   if (h.skinned) {
     geo.setAttribute('boneIndices', new THREE.BufferAttribute(new Uint8Array(buf, base + h.at.bone, n * 4), 4));
     geo.setAttribute('boneWeights', new THREE.BufferAttribute(new Uint8Array(buf, base + h.at.weight, n * 4), 4, true));
