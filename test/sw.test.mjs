@@ -130,3 +130,16 @@ test('物品表收到首页或空响应时回落到有效缓存，没有缓存�
     assert.equal(await request('assets/catalog.json'), response);
   }
 });
+
+test('直接打开资源地址时也不能把 HTML 回退页当作资源缓存', async () => {
+  for (const path of ['assets/catalog.json', 'assets/i/icon.webp', 'app/main.js', 'assets/m/body.12345678.skm']) {
+    let saved;
+    const request = worker(async () => new Response('page', { headers: { 'Content-Type': 'text/html' } }),
+      async () => ({ match: async () => saved?.clone(), put: async (_, res) => { saved = res; } }));
+    await request(path, 'navigate');
+    assert.equal(saved, undefined, path);
+    saved = new Response('valid');
+    assert.equal(await (await request(path, 'navigate')).text(), 'valid', path);
+    assert.equal(await saved.text(), 'valid', path);
+  }
+});
