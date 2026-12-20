@@ -26,7 +26,7 @@ try {
   worker.onerror = () => { // Worker 挂了：把挂起与后续请求全部无缝回退到主线程
     worker = null;
     for (const p of pending.values()) {
-      (p.kind === 'bitmap' ? fetchBitmap(p.url) : fetchBuffer(p.url, p.cache)).then(p.resolve, p.reject);
+      (p.kind === 'bitmap' ? fetchBitmap(p.url, p.cache) : fetchBuffer(p.url, p.cache)).then(p.resolve, p.reject);
     }
     pending.clear();
   };
@@ -34,7 +34,7 @@ try {
 
 function request(kind, relUrl, cache) {
   const url = assetUrl(relUrl);
-  if (!worker) return kind === 'bitmap' ? fetchBitmap(url) : fetchBuffer(url, cache);
+  if (!worker) return kind === 'bitmap' ? fetchBitmap(url, cache) : fetchBuffer(url, cache);
   return new Promise((resolve, reject) => {
     const id = nextId++;
     pending.set(id, { kind, url, cache, resolve, reject });
@@ -61,6 +61,19 @@ export async function loadCatalog() {
   const res = await fetch(assetUrl('catalog.json'));
   if (!res.ok) throw new Error('catalog.json 加载失败 ' + res.status);
   return res.json();
+}
+
+// 解码也在 Worker 内完成。失败后下次加载或恢复时绕开永久缓存。
+const failedBitmaps = new Set();
+async function readBitmap(rel) {
+  try {
+    const bitmap = await request('bitmap', rel, failedBitmaps.has(rel) ? 'reload' : 'default');
+    failedBitmaps.delete(rel);
+    return bitmap;
+  } catch (err) {
+    failedBitmaps.add(rel);
+    throw err;
+  }
 }
 
 // 贴图（常驻）
@@ -106,7 +119,7 @@ export function restoreTextures(invalidate) {
     async function reload() {
       failedRestores.delete(rel); // 联网和换装同时触发时只发一次请求
       let bitmap;
-      try { bitmap = await request('bitmap', rel); } catch {
+      try { bitmap = await readBitmap(rel); } catch {
         if (tex.image === holder) failedRestores.set(rel, reload);
         return;
       }
@@ -123,7 +136,7 @@ export function loadTexture(rel) {
   retryTexture(rel);
   let p = textures.get(rel);
   if (!p) {
-    p = request('bitmap', rel).then((bitmap) => {
+    p = readBitmap(rel).then((bitmap) => {
       const tex = new THREE.Texture(bitmap);
       tex.colorSpace = THREE.NoColorSpace;
       tex.flipY = false; // 位图第一行 = v 的起点，和构建时的 RGBA 行序一致
