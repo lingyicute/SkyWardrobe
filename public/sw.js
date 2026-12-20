@@ -79,11 +79,12 @@ const networkFirst = async (event) => {
     if (hit) return hit;
     throw err;
   }
-  // fetch 遇到 5xx 不会抛错；没有可用副本时仍返回原响应。
-  if (res.status >= 500) return (await matchSafe(await opening, req)) ?? res;
   if (cacheable(req, res)) {
     const copy = res.clone();
     event.waitUntil(opening.then((cache) => cache?.put(req, copy)).catch(() => {}));
+  } else if (res.ok || res.status >= 500) {
+    // 物品表收到 HTML 回退页或空响应时也用旧副本，不掩盖 404。
+    return (await matchSafe(await opening, req)) ?? res;
   }
   return res;
 };

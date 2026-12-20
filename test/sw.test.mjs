@@ -116,3 +116,17 @@ test('哈希资源跳过明确为空的 200 响应，保留没有长度头的正
   assert.equal(await (await request(path)).text(), 'poses');
   assert.equal(await saved.text(), 'poses');
 });
+
+test('物品表收到首页或空响应时回落到有效缓存，没有缓存时保留原响应', async () => {
+  for (const response of [
+    new Response('<html>', { headers: { 'Content-Type': 'text/html' } }),
+    new Response(null, { status: 204 }),
+    new Response('', { headers: { 'Content-Length': '0' } }),
+  ]) {
+    let saved = new Response('{"slots":[]}');
+    const request = worker(async () => response, async () => ({ match: async () => saved }));
+    assert.equal(await request('assets/catalog.json'), saved);
+    saved = undefined;
+    assert.equal(await request('assets/catalog.json'), response);
+  }
+});
