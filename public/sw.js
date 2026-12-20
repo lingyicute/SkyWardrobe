@@ -30,7 +30,8 @@ self.addEventListener('activate', (e) => {
 // 浏览器禁用存储或缓存损坏时，仍可直接走网络。
 const openSafe = (name) => caches.open(name).catch(() => null);
 // 静态托管有时会用 200 首页代替缺失资源。读写都要检查，避免旧副本一直挡住真实文件。
-const cacheable = (req, res) => res?.status === 200 &&
+const cacheable = (req, res) => res?.status === 200 && res.body !== null &&
+  res.headers.get('content-length') !== '0' &&
   (req.mode === 'navigate' || !/^text\/html(?:\s*;|$)/i.test(res.headers.get('content-type')));
 const matchSafe = async (cache, req) => {
   const hit = await cache?.match(req).catch(() => null);
