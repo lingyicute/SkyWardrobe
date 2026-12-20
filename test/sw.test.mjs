@@ -10,8 +10,8 @@ function worker(fetch, open) {
   const handlers = {};
   const self = { registration: { scope }, addEventListener(type, fn) { handlers[type] = fn; } };
   runInNewContext(source, { self, location: new URL(scope), URL, fetch, caches: { open } });
-  return async (path, mode = 'cors') => {
-    const request = { method: 'GET', url: scope + path, mode, headers: new Headers() };
+  return async (path, mode = 'cors', cache = 'default') => {
+    const request = { method: 'GET', url: scope + path, mode, cache, headers: new Headers() };
     const tasks = [];
     let response;
     handlers.fetch({ request, respondWith(p) { response = p; }, waitUntil(p) { tasks.push(p); } });
@@ -142,4 +142,16 @@ test('直接打开资源地址时也不能把 HTML 回退页当作资源缓存',
     assert.equal(await (await request(path, 'navigate')).text(), 'valid', path);
     assert.equal(await saved.text(), 'valid', path);
   }
+});
+
+test('显式刷新哈希资源时绕过旧副本，成功后更新缓存', async () => {
+  const path = 'assets/a/rig.12345678.json';
+  let saved = new Response('old'), calls = 0;
+  const request = worker(async () => { calls++; return new Response('new'); }, async () => ({
+    match: async () => saved.clone(), put: async (_, res) => { saved = res; },
+  }));
+  assert.equal(await (await request(path)).text(), 'old');
+  assert.equal(await (await request(path, 'cors', 'reload')).text(), 'new');
+  assert.equal(await (await request(path)).text(), 'new');
+  assert.equal(calls, 1);
 });

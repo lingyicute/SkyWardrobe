@@ -46,8 +46,10 @@ const putSafe = (cache, event, res) => {
 const cacheFirst = async (event) => {
   const req = event.request;
   const cache = await openSafe(IMMUTABLE);
-  const hit = await matchSafe(cache, req);
-  if (hit) return hit;
+  if (req.cache !== 'reload') {
+    const hit = await matchSafe(cache, req);
+    if (hit) return hit;
+  }
   const res = await fetch(req);
   putSafe(cache, event, res);
   return res;
