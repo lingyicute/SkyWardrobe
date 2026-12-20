@@ -136,7 +136,9 @@ export async function exportGLB({ meshes, animInfo, liftY = 0 }) {
       const joints = [];                 // 这个部件用到的 MMD 骨骼
       const jointPos = new Map();
       const JointArray = bones.length <= 256 ? Uint8Array : Uint16Array;
-      const J = new JointArray(count * 4), W = new Float32Array(count * 4);
+      const J = new JointArray(count * 4);
+      let W = new Uint8Array(count * 4);
+      const weights = [0, 0, 0, 0];
       const mapJoint = (bone) => {
         if (!jointPos.has(bone)) { jointPos.set(bone, joints.length); joints.push(bone); }
         return jointPos.get(bone);
@@ -146,17 +148,28 @@ export async function exportGLB({ meshes, animInfo, liftY = 0 }) {
         const base4 = i * 4;
         for (let k = 0; k < 4; k++) {
           const bone = sk.slotToBone[bi[base4 + k]];
-          const weight = bw[base4 + k] / 255;
+          const weight = bw[base4 + k];
           if (bone < 0 || !weight) continue;
           const jIdx = mapJoint(bone);
           let dup = -1;
           for (let u = 0; u < used; u++) if (J[base4 + u] === jIdx) { dup = u; break; }
-          if (dup >= 0) W[base4 + dup] += weight;
-          else { J[base4 + used] = jIdx; W[base4 + used] = weight; used++; }
+          if (dup >= 0) weights[dup] += weight;
+          else { J[base4 + used] = jIdx; weights[used++] = weight; }
           sum += weight;
         }
-        if (sum > 0) for (let k = 0; k < used; k++) W[base4 + k] /= sum;
-        else { J[base4] = mapJoint(0); W[base4] = 1; } // 无权重顶点挂到根骨，避免塌陷
+        if (!sum) { // 无权重顶点挂到根骨，避免塌陷
+          J[base4] = mapJoint(0);
+          weights[0] = sum = 255;
+          used = 1;
+        }
+        // glTF 的归一化字节权重之和必须为 255。丢弃无效骨槽后若不满足，整件改用浮点。
+        if (sum !== 255 && W instanceof Uint8Array) {
+          const expanded = new Float32Array(W.length);
+          for (let j = 0; j < base4; j++) expanded[j] = W[j] / 255;
+          W = expanded;
+        }
+        const divisor = W instanceof Uint8Array ? 1 : sum;
+        for (let k = 0; k < used; k++) W[base4 + k] = weights[k] / divisor;
       }
       if (!joints.length) joints.push(0);
       // 穿戴偏移（斗篷/鞋/颈饰）在游戏里是蒙皮之后再平移的，这里直接加进绑定姿势的顶点
@@ -166,7 +179,9 @@ export async function exportGLB({ meshes, animInfo, liftY = 0 }) {
       if (nrm) prim.attributes.NORMAL = w.accessor(nrm, FLOAT, 'VEC3', count);
       if (uv) prim.attributes.TEXCOORD_0 = w.accessor(uv, FLOAT, 'VEC2', count);
       prim.attributes.JOINTS_0 = w.accessor(J, JointArray === Uint8Array ? UBYTE : USHORT, 'VEC4', count);
-      prim.attributes.WEIGHTS_0 = w.accessor(W, FLOAT, 'VEC4', count);
+      prim.attributes.WEIGHTS_0 = W instanceof Uint8Array
+        ? w.accessor(W, UBYTE, 'VEC4', count, { normalized: true })
+        : w.accessor(W, FLOAT, 'VEC4', count);
       const ibm = new Float32Array(joints.length * 16);
       joints.forEach((b, j) => ibm.set(invert(translation(bones[b].pos)), j * 16));
       w.json.skins.push({
