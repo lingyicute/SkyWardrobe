@@ -108,7 +108,7 @@ export async function exportPMX({ meshes, animInfo, liftY = 0 }) {
         const base4 = i * 4;
         for (let k = 0; k < 4; k++) {
           const bone = sk.slotToBone[bi[base4 + k]], weight = bw[base4 + k] / 255;
-          if (bone < 0 || weight <= 0) continue;
+          if (bone == null || bone < 0 || weight <= 0) continue;
           let dup = -1;
           for (let u = 0; u < activeCount; u++) if (ids[u] === bone) { dup = u; break; }
           if (dup >= 0) ws[dup] += weight;
