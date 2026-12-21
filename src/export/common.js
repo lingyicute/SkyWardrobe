@@ -136,6 +136,9 @@ async function bitmapToPng(bmp) {
 
 /** 贴图转 PNG 字节。.png 资源直接取原文件，webp 走 canvas 转一次 */
 const pngCache = new Map();
+const PNG_HEADER = [137, 80, 78, 71, 13, 10, 26, 10];
+const PNG_END = [0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]; // IEND
+
 function texturePng(tex) {
   const rel = tex.userData?.url;
   if (!rel) return Promise.resolve(null);
@@ -145,8 +148,16 @@ function texturePng(tex) {
     const p = (async () => {
       const res = await fetch(assetUrl(rel), { cache: cached === null ? 'reload' : 'default' });
       if (!res.ok) throw new Error(`贴图加载失败 ${res.status}: ${rel}`);
+      // 以流水线生成的扩展名为准。经画布重编码会丢失全透明像素的 RGB。
+      if (rel.endsWith('.png')) {
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (!PNG_HEADER.every((v, i) => bytes[i] === v) ||
+            !PNG_END.every((v, i) => bytes[bytes.length - PNG_END.length + i] === v)) {
+          throw new Error('PNG 贴图不完整');
+        }
+        return bytes;
+      }
       const blob = await res.blob();
-      if (blob.type === 'image/png') return new Uint8Array(await blob.arrayBuffer());
       const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
       try { return await bitmapToPng(bmp); } finally { bmp.close(); }
     })();
