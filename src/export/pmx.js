@@ -1,6 +1,6 @@
 // MMD PMX 2.0（zip：model.pmx + 贴图 PNG）。顶点 = 绑定姿势，骨架同 GLB，权重一律写 BDEF4
 // （mmd_tools 对 BDEF1/BDEF2 的读取和规范有出入，统一用 BDEF4 最稳）。
-import { bakePart, loadParts, loadRig, zip, download } from './common.js';
+import { bakePart, loadParts, loadRig, zipChunks, download } from './common.js';
 import { buildSkeleton } from './skeleton.js';
 
 function writer(initial = 65536) {
@@ -177,5 +177,5 @@ export async function exportPMX({ meshes, animInfo, liftY = 0 }) {
   w.u32(0); w.u32(0);                           // 刚体 / 约束
 
   const files = [{ name: 'model.pmx', data: w.out() }, ...[...textureFiles.values()].map((t) => ({ name: t.file, data: t.data }))];
-  download(zip(files), 'sky-outfit-pmx.zip', 'application/zip');
+  download(zipChunks(files), 'sky-outfit-pmx.zip', 'application/zip');
 }

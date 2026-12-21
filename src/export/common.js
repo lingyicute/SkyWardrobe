@@ -225,7 +225,7 @@ const crc32 = (u8) => {
   return (c ^ 0xffffffff) >>> 0;
 };
 
-export function zip(files) {
+export function zipChunks(files) {
   const enc = new TextEncoder();
   const chunks = [], central = [];
   let offset = 0;
@@ -248,19 +248,13 @@ export function zip(files) {
   ev.setUint32(0, 0x06054b50, true);
   ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
   ev.setUint32(12, cdSize, true); ev.setUint32(16, offset, true);
-  return concat([...chunks, ...central, end]);
+  return [...chunks, ...central, end];
 }
 
-export function concat(chunks) {
-  const out = new Uint8Array(chunks.reduce((s, c) => s + c.length, 0));
-  let p = 0;
-  for (const c of chunks) { out.set(c, p); p += c.length; }
-  return out;
-}
-
-export function download(data, name, type) {
+// Blob 会按顺序读取各视图的有效区间，不必先复制到整包大小的临时数组。
+export function download(chunks, name, type) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([data], { type }));
+  a.href = URL.createObjectURL(new Blob(chunks, { type }));
   a.download = name;
   document.body.append(a);
   a.click();

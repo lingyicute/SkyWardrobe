@@ -1,4 +1,4 @@
-import { bakePart, loadParts, zip, download } from './common.js';
+import { bakePart, loadParts, zipChunks, download } from './common.js';
 
 const num = (n) => (+n.toFixed(6)).toString();
 
@@ -62,5 +62,5 @@ export async function exportOBJ({ meshes, pose, liftY }) {
     { name: 'model.obj', data: enc.encode(objLines.join('\n') + '\n') },
     { name: 'model.mtl', data: enc.encode(mtlLines.join('\n')) },
   );
-  download(zip(files), 'sky-outfit.obj.zip', 'application/zip');
+  download(zipChunks(files), 'sky-outfit.obj.zip', 'application/zip');
 }
