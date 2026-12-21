@@ -1,6 +1,15 @@
 import { bakePart, loadParts, zipChunks, download } from './common.js';
 
-const num = (n) => (+n.toFixed(6)).toString();
+// 保留 toFixed 的舍入，直接去尾零，避免每个分量再做一次字符串与数字的往返转换。
+function num(n) {
+  const s = n.toFixed(6);
+  if (!s.endsWith('0') || Math.abs(n) >= 1e21) return s;
+  let end = s.length;
+  while (s[end - 1] === '0') end--;
+  if (s[end - 1] === '.') end--;
+  const trimmed = s.slice(0, end);
+  return trimmed === '-0' ? '0' : trimmed;
+}
 
 export async function exportOBJ({ meshes, pose, liftY }) {
   const textures = new Map(); // texture → 文件名
