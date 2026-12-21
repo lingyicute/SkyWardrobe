@@ -139,16 +139,18 @@ const pngCache = new Map();
 function texturePng(tex) {
   const rel = tex.userData?.url;
   if (!rel) return Promise.resolve(null);
-  if (!pngCache.has(rel)) {
+  // null 标记失败项：重试时绕过浏览器和 Service Worker 中可能损坏的副本。
+  const cached = pngCache.get(rel);
+  if (!cached) {
     const p = (async () => {
-      const res = await fetch(assetUrl(rel));
+      const res = await fetch(assetUrl(rel), { cache: cached === null ? 'reload' : 'default' });
       if (!res.ok) throw new Error(`贴图加载失败 ${res.status}: ${rel}`);
       const blob = await res.blob();
       if (blob.type === 'image/png') return new Uint8Array(await blob.arrayBuffer());
       const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
       try { return await bitmapToPng(bmp); } finally { bmp.close(); }
     })();
-    p.catch(() => pngCache.delete(rel));
+    p.catch(() => pngCache.set(rel, null));
     pngCache.set(rel, p);
   }
   return pngCache.get(rel);

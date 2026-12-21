@@ -53,3 +53,32 @@ test('导出不缓存缺失或不完整的骨架，重试成功后复用结果',
   assert.deepEqual(bones, [bone, { ...other, parent: 0 }]);
   assert.equal(await loadRig(info), bones);
 });
+
+test('导出贴图解码失败后绕过旧缓存，断网后继续刷新，成功后复用', async (t) => {
+  globalThis.document = { baseURI: 'https://example.org/wardrobe/' };
+  const { loadParts } = await import('../src/export/common.js');
+  const mesh = { material: { uniforms: {
+    uTex: { value: { userData: { url: 't/cape.12345678.webp' } } },
+    uTint: { value: { toArray: () => [1, 1, 1] } }, uOpacity: { value: 1 },
+  } } };
+  const modes = [];
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    modes.push(options?.cache ?? 'default');
+    if (modes.length === 2) throw new Error('offline');
+    return new Response('webp');
+  });
+  globalThis.createImageBitmap = async () => {
+    if (modes.at(-1) !== 'reload') throw new Error('decode');
+    return { width: 1, height: 1, close() {} };
+  };
+  globalThis.OffscreenCanvas = class {
+    getContext() { return { drawImage() {} }; }
+    async convertToBlob() { return new Blob(['png']); }
+  };
+  await assert.rejects(loadParts([mesh]), /decode/);
+  await assert.rejects(loadParts([mesh]), /offline/);
+  const [part, duplicate] = await loadParts([mesh, mesh]);
+  assert.equal(part.png, duplicate.png);
+  assert.equal((await loadParts([mesh]))[0].png, part.png);
+  assert.deepEqual(modes, ['default', 'reload', 'reload']);
+});
