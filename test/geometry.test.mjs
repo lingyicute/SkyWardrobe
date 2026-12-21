@@ -54,3 +54,23 @@ test('损坏的 SKM 布局和三角面不进入缓存，重试时刷新', async 
     assert.deepEqual([...(await loadGeometry(url)).index.array], [0, 1, 2]);
   }
 });
+
+test('大网格保留 32 位索引、单精度 UV 和末顶点的蒙皮数据', async (t) => {
+  const count = 65537;
+  const uv0 = new Float32Array(count * 2);
+  uv0.set([0.123456, 1], uv0.length - 2);
+  const boneSlots = new Uint8Array(count * 4);
+  boneSlots.set([2, 3, 0, 0], boneSlots.length - 4);
+  const boneWeights = new Float32Array(count * 4);
+  boneWeights.set([0.25, 0.75, 0, 0], boneWeights.length - 4);
+  const data = writeSkm({
+    positions: new Float32Array(count * 3), normals: new Float32Array(count * 3),
+    indices: Uint32Array.of(0, 1, count - 1), uv0, boneSlots, boneWeights,
+  });
+  t.mock.method(globalThis, 'fetch', async () => new Response(data));
+  const { index, attributes } = await loadGeometry('large.skm');
+  assert.deepEqual(index.array, Uint32Array.of(0, 1, 65536));
+  assert.equal(attributes.uv.getX(count - 1), uv0.at(-2));
+  assert.deepEqual(attributes.boneIndices.array.slice(-4), Uint8Array.of(2, 3, 0, 0));
+  assert.deepEqual(attributes.boneWeights.array.slice(-4), Uint8Array.of(64, 191, 0, 0));
+});
