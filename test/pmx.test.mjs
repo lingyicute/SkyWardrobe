@@ -69,7 +69,7 @@ test('PMX 单字节骨骼索引保留最大下标、空父骨、IK 和显示帧'
   for (let i = 0; i < 128; i++) {
     text(); text(); p += 12;
     const parent = data.readInt8(p++);
-    if (!i || i >= 24) assert.equal(parent, -1);
+    if (!i || i >= 22) assert.equal(parent, -1); // 足 IK 不随腰胯移动
     p += 4;
     const flags = data.readUInt16LE(p);
     p += 2 + 12;
