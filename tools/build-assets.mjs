@@ -216,7 +216,8 @@ async function convertTexture(key) {
       const name = path.basename(key, '.ktx');
       if (!opaque) {
         // 带透明度：WebP 会把全透明像素的 RGB 抹掉，这里保真用 PNG
-        rel = emit('t', name, 'png', await s.png({ compressionLevel: 9, effort: 10 }).toBuffer());
+        // sharp 的 effort / quality 等参数会启用调色板量化，这里不能传。
+        rel = emit('t', name, 'png', await s.png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer());
       } else {
         // 色带/遮罩/小图必须无损；大贴图用高质量有损
         const lossless = width * height <= 256 * 256 || /ramp|mask|attrib|normal/.test(name);
