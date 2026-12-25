@@ -141,4 +141,7 @@ test('PMX 材质按不透明、镂空、半透明排列，与换装先后无关'
     return zip.indexOf(bytes);
   });
   assert.ok(reds.every((at, i) => at > 0 && (!i || at > reds[i - 1])), String(reds));
+  // 漫反射 16 字节、高光 16 字节之后是环境色。
+  assert.equal(zip.readFloatLE(reds[0] + 32), Math.fround(Math.fround(0.4) * 0.5));
+  assert.equal(zip.readFloatLE(reds[0] + 36), 0);
 });

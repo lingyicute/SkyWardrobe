@@ -153,7 +153,7 @@ export async function exportPMX({ meshes, animInfo, liftY = 0 }) {
     w.str(m.name); w.str(m.name);
     m.color.forEach(w.f32); w.f32(m.alpha);
     w.f32(0); w.f32(0); w.f32(0); w.f32(32);   // 高光色 + 高光强度
-    w.f32(0.5); w.f32(0.5); w.f32(0.5);         // 环境色
+    m.color.forEach((c) => w.f32(c * 0.5));     // 环境色随漫反射，固定灰色会冲淡染色
     w.u8(1);                                    // 双面
     [0, 0, 0, 1, 1].forEach(w.f32);             // 描边色 + 描边粗细
     w.u32(m.file ? texNames.indexOf(m.file) : 0xffffffff);
