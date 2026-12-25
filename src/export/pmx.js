@@ -50,6 +50,9 @@ export async function exportPMX({ meshes, animInfo, liftY = 0 }) {
   const materialOf = new Map();
   const ordered = [];
   let vertexCount = 0, indexCount = 0;
+  // MMD 按材质顺序绘制：镂空和半透明排在不透明之后，否则会挡掉后画的部件。同类按穿搭层次，与换装先后无关。
+  const layer = ({ mat }) => (mat.transparent ? 2 : mat.alphaTest > 0 ? 1 : 0);
+  parts.sort((a, b) => layer(a) - layer(b) || a.mesh.renderOrder - b.mesh.renderOrder);
   for (const { mesh, mat: m, png } of parts) {
     let file = null;
     if (png) {
