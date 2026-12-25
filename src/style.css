@@ -244,6 +244,8 @@ button:focus-visible { outline: 2px solid rgba(224,195,157,.65); outline-offset:
   color: rgba(232,226,208,.5); font-size: 10px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* 色值比滑块读数长，用掉色块右侧的空位 */
+.light-row input[type="color"] + .light-val { flex: 1; }
 .light-actions {
   display: flex; gap: 6px; margin-top: 10px;
 }
