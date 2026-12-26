@@ -467,7 +467,7 @@ button:focus-visible { outline: 2px solid rgba(224,195,157,.65); outline-offset:
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   flex: 0 0 auto;
-  max-height: 132px;
+  max-height: min(132px, 18dvh);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(232,226,208,.18) rgba(232,226,208,.04);
