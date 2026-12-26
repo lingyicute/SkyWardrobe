@@ -632,3 +632,10 @@ button:focus-visible { outline: 2px solid rgba(224,195,157,.65); outline-offset:
   .tool-btn--label { width: auto; padding: 0 8px; font-size: 10px; }
   .light-panel { top: 44px; left: 8px; max-height: calc(100% - 56px); }
 }
+
+/* 矮横屏手机：底部抽屉放不下，衣橱改停靠右侧 */
+@media (max-width: 768px) and (max-height: 500px) and (orientation: landscape) {
+  .wardrobe { left: auto; top: 8px; width: min(300px, 44%); max-height: none; }
+  .wardrobe.is-hidden { transform: translateX(calc(100% + 24px)); }
+  .stage-body:not(.is-panel-hidden) .stage-tools { max-width: calc(100% - min(300px, 44%) - 24px); }
+}
