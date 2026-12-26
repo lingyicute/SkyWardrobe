@@ -466,8 +466,6 @@ button:focus-visible { outline: 2px solid rgba(224,195,157,.65); outline-offset:
 .worn-wrap {
   border-top: 1px solid rgba(232,226,208,.1);
   background: rgba(12,11,10,.16);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   flex: 0 0 auto;
   max-height: min(132px, 18dvh);
   overflow-y: auto;
