@@ -128,6 +128,8 @@ button:focus-visible { outline: 2px solid rgba(224,195,157,.65); outline-offset:
   transition: opacity .22s var(--ease), visibility .22s var(--ease);
 }
 .viewport-loading.is-loading { opacity: 1; visibility: visible; }
+/* visibility 藏起来的动画照样逐帧运行 */
+.viewport-loading:not(.is-loading) .loading-ring { animation-play-state: paused; }
 .viewport-loading.is-error .loading-ring { display: none; }
 .loading-ring {
   width: 46px; height: 46px; border-radius: 50%;
